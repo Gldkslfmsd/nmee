@@ -6,7 +6,7 @@ common format (../offline_canary/README.txt), one line per update:
 
     {"emission_time": sec, "start": sec, "end": sec, "text": ..., "unconfirmed_text": ..., "is_final": bool}
 
-"text" has whole words only and starts with a space; see convert_format.py, which makes these lines.
+"text" has whole words only and starts with a space; see output_lines().
 
 The simulation is computation-unaware: the emission time is the audio time received so far.
 
@@ -30,15 +30,19 @@ import contextlib
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import traceback
 from pathlib import Path
 
-from convert_format import convert
-
 HERE = Path(__file__).resolve().parent
 SAMPLE_RATE = 16000
+
+# Special tokens such as <|endoftext|>, with the preceding spaces: "a <|endoftext|> b" -> "a b"
+SPECIAL = re.compile(r"\s*<\|[^|<>]*\|>")
+# without a space before the next word, a space is added: "a<|endoftext|>b" -> "a b"
+SPECIAL_BEFORE_WORD = re.compile(r"(?:\s*<\|[^|<>]*\|>)+(?=\w)")
 
 
 def log(*a):
@@ -84,10 +88,10 @@ def parse_args():
 
 
 class FileCrashed(Exception):
-    """SimulStreaming crashed on this file. `result` is what was translated before, as from simulate()."""
-    def __init__(self, result):
+    """SimulStreaming crashed on this file. `updates` are those before the crash, as from simulate()."""
+    def __init__(self, updates):
         super().__init__()
-        self.result = result
+        self.updates = updates
 
 
 @contextlib.contextmanager
@@ -202,19 +206,52 @@ def is_full_decoder(error):
     return isinstance(error, DecoderFull) or traceback.extract_tb(error.__traceback__)[-1].name == "format_hypotheses"
 
 
+def remove_special(text):
+    return SPECIAL.sub("", SPECIAL_BEFORE_WORD.sub(" ", text))
+
+
+def output_lines(updates):
+    """updates: [(emission time in seconds, new text)] -> lines of the output jsonl.
+
+    A word can be emitted in pieces, " a ví" + "te u". Then the whole word is in "text" of the update with
+    its last piece; until then, its beginning is in "unconfirmed_text"."""
+    lines = []
+    start = end = 0.0
+    pending = ""  # the beginning of an unfinished word
+    for i, (time, text) in enumerate(updates):
+        pending += text
+        words = pending.split()
+        following = next((t for _, t in updates[i + 1:] if t), " ")
+        if words and not pending[-1].isspace() and not following[0].isspace():
+            pending = words.pop()
+        else:
+            pending = ""
+        if time > end:  # updates emitted at the same time have the same start and end
+            start, end = end, time
+        lines.append({
+            "emission_time": time,
+            "start": start,
+            "end": end,
+            "text": "".join(" " + w for w in words),
+            "unconfirmed_text": " " + pending if pending else "",
+            "is_final": i == len(updates) - 1,
+        })
+    return lines
+
+
 def simulate(online, audio, chunk_size, name):
-    """Feed the audio by chunks. Returns {"duration_seconds", "segments"} for convert().
+    """Feed the audio by chunks. Returns the updates for output_lines(): [(emission time, new text)].
     `name` of the audio is for the log.
 
     After the known bug, the buffers are reset and the current chunk is processed again with the next one.
     Any other IndexError is printed in full and raised as FileCrashed."""
     duration = len(audio) / SAMPLE_RATE
-    segments = []
+    updates = []
     failed = resets = 0
 
     def emit(output, time):
         if output and output.get("text"):
-            segments.append({"emission_ms": time * 1000, "text": output["text"]})
+            updates.append((time, remove_special(output["text"])))
 
     online.init(offset=0.0)
     step, begin = 0, 0.0
@@ -231,7 +268,7 @@ def simulate(online, audio, chunk_size, name):
         except IndexError as e:
             log_error(online, name, end)
             if not is_full_decoder(e):
-                raise FileCrashed({"duration_seconds": end, "segments": segments})
+                raise FileCrashed(updates)
             resets += 1
             log(f"warning: {name}: decoder is full at {end:.1f} s, buffers reset, continuing")
             online.init(offset=begin)
@@ -243,14 +280,14 @@ def simulate(online, audio, chunk_size, name):
     except IndexError as e:
         log_error(online, name, duration)
         if not is_full_decoder(e):
-            raise FileCrashed({"duration_seconds": duration, "segments": segments})
+            raise FileCrashed(updates)
         resets += 1
         log(f"warning: {name}: decoder is full at the end, {duration:.1f} s")
     if resets:
         log(f"warning: {name}: decoder was full {resets} times")
     if failed:
         log(f"warning: {name}: {failed} of {step} updates failed with AssertionError")
-    return {"duration_seconds": duration, "segments": segments}
+    return updates
 
 
 def write_jsonl(lines, path, finished=True):
@@ -298,15 +335,16 @@ def main():
                         online = SimulCanaryOnline(asr)
                     log(f"processing {inp} -> {out}")
                     set_languages(asr, args.source_lang, tgt)
-                    result = simulate(online, load_audio(inp), args.min_chunk_size, inp.name)
-                    write_jsonl(convert(result), out)
+                    audio = load_audio(inp)
+                    updates = simulate(online, audio, args.min_chunk_size, inp.name)
+                    write_jsonl(output_lines(updates), out)
             except FileCrashed as e:
                 crashed.append(out)
-                lines = [{**line, "is_final": False} for line in convert(e.result)]
+                lines = [{**line, "is_final": False} for line in output_lines(e.updates)]
                 write_jsonl(lines, out, finished=False)
                 log(f"CRASHED: {out}: .part and .lock are left there")
                 continue
-            log(f"{out}: {len(result['segments'])} updates, {result['duration_seconds']:.1f} s of audio")
+            log(f"{out}: {len(updates)} updates, {len(audio) / SAMPLE_RATE:.1f} s of audio")
 
     if crashed:
         sys.exit(f"crashed on {len(crashed)} file(s): " + ", ".join(str(p) for p in crashed))

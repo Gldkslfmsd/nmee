@@ -52,10 +52,10 @@ Output format:
     },
     ...
 
-- a simultaneous system ("emission_time" is when the text was emitted, in seconds from beginning of audio; "start" is the previous emission time, "end" the current one):
+- a simultaneous system ("emission_time" is when the text was emitted, in seconds from beginning of audio; "start" is the previous emission time, "end" the current one). Not mandatory: "unconfirmed_text" is a text that can still change; "is_final" is the end of a segment in ../nemo, and the last line of the file in the other systems:
 
-{"emission_time": 6.0, "start": 3.0, "end": 6.0, "text": ". Dobrý den, dámy a pánové, a víte"}
-{"emission_time": 9.0, "start": 6.0, "end": 9.0, "text": "jte u třetího čtvrtletí"}
+{"emission_time": 6.0, "start": 3.0, "end": 6.0, "text": ". Dobrý den, dámy a pánové, a víte", "unconfirmed_text": "", "is_final": false}
+{"emission_time": 9.0, "start": 6.0, "end": 9.0, "text": "jte u třetího čtvrtletí", "unconfirmed_text": "", "is_final": false}
 
 
 Known issue: wrong "words" (found 30 Dec 2026, NOT fixed on purpose)

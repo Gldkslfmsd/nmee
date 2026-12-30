@@ -8,7 +8,6 @@ run_alignatt4llm.py
 - entry point, it's self-documented (-h). Same usage, locks and output names as ../sst_canary/run_sst.py, but one target language per run
 - run it with Alignatt4LLM/.venv-inference/bin/python
 - writes jsonl in the common format, see ../offline_canary/README.txt
-- needs ../sst_canary/convert_format.py
 
 run_earnings.sh
 - runs all Earnings-25 files, by default into {cs,fr,pl}-{high,low}. High latency has 1.5 s chunks, low 0.85 s, as in the presets of Alignatt4LLM

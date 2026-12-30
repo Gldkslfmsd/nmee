@@ -6,8 +6,7 @@ Writes one JSONL per input file: <out dir>/<input stem>.<target lang>.jsonl, in 
 
     {"emission_time": sec, "start": sec, "end": sec, "text": ..., "unconfirmed_text": ..., "is_final": bool}
 
-"text" has whole words only and starts with a space; see ../sst_canary/convert_format.py, which makes
-these lines.
+"text" has whole words only and starts with a space; see output_lines().
 
 The emission time is computation-unaware: it is the audio time received so far.
 
@@ -39,8 +38,6 @@ import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "sst_canary"))
-from convert_format import convert  # noqa: E402
 
 HEADS_DIR = HERE / "Alignatt4LLM" / "data" / "alignatt_heads"
 SHARED_HEADS = HEADS_DIR / "translation_heads_shared_kernel_top8.json"
@@ -270,18 +267,47 @@ def fix_known_bugs():
     runtime.CascadeSession.render_translation = safe_render_translation
 
 
-def updates_to_segments(updates):
+def new_texts(updates):
     """The updates have the whole translation so far, which only grows, maybe in the middle of a word.
-    Returns the new parts, in the input format of convert()."""
-    segments = []
+    Returns [(emission time, new text)]."""
+    new = []
     previous = ""
     for u in updates:
         text = u["translation_text"]
         if not text.startswith(previous):
             raise ValueError(f"update {u['update_idx']} changes the previous translation")
-        segments.append({"emission_ms": u["audio_processed_ms"], "text": text[len(previous):]})
+        new.append((u["audio_processed_ms"] / 1000, text[len(previous):]))
         previous = text
-    return segments
+    return new
+
+
+def output_lines(updates):
+    """updates: [(emission time in seconds, new text)] -> lines of the output jsonl.
+
+    A word can be emitted in pieces, " a ví" + "te u". Then the whole word is in "text" of the update with
+    its last piece; until then, its beginning is in "unconfirmed_text"."""
+    lines = []
+    start = end = 0.0
+    pending = ""  # the beginning of an unfinished word
+    for i, (time, text) in enumerate(updates):
+        pending += text
+        words = pending.split()
+        following = next((t for _, t in updates[i + 1:] if t), " ")
+        if words and not pending[-1].isspace() and not following[0].isspace():
+            pending = words.pop()
+        else:
+            pending = ""
+        if time > end:  # updates emitted at the same time have the same start and end
+            start, end = end, time
+        lines.append({
+            "emission_time": time,
+            "start": start,
+            "end": end,
+            "text": "".join(" " + w for w in words),
+            "unconfirmed_text": " " + pending if pending else "",
+            "is_final": i == len(updates) - 1,
+        })
+    return lines
 
 
 def write_jsonl(lines, path):
@@ -301,9 +327,9 @@ def process_file(processor, inp, out, args):
     log(f"processing {inp} -> {out}")
     result = run_single_audio(processor, str(inp), args.chunk_ms, args.target_lang)
     duration = result["audio_duration_ms"] / 1000
-    segments = updates_to_segments(result["stream_updates"])
-    write_jsonl(convert({"duration_seconds": duration, "segments": segments}), out)
-    log(f"{out}: {len(segments)} updates, {duration:.1f} s of audio, RTF {result['rtf']:.2f}")
+    updates = new_texts(result["stream_updates"])
+    write_jsonl(output_lines(updates), out)
+    log(f"{out}: {len(updates)} updates, {duration:.1f} s of audio, RTF {result['rtf']:.2f}")
 
 
 def main():

@@ -19,5 +19,5 @@ Known bug in SimulStreaming with Canary: when the model repeats itself ("to je, 
 Files on which SimulStreaming crashed with any other IndexError have <output>.part and <output>.lock left there, and the full error is in the log. They are not processed again until the .lock is removed.
 
 cs/, fr/ (old, replaced by the runs above)
-- outputs of the previous code (output_cs/, output_fr/), converted by convert_format.py
+- outputs of the previous code (output_cs/, output_fr/), converted by outdated-code/convert_format.py
 
