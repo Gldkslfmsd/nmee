@@ -74,13 +74,6 @@ Known issue: wrong "words" (found 30 Dec 2026, NOT fixed on purpose)
 - Consequence: offline Canary looks worse than it is, also in the annotations (Kimi campaign, 2026-10-13). In at least 1 Czech and 6 French confirmed items, the repetition is inside the span marked as harmful.
 
 
-json2jsonl.py
-=============
-- converts json with "segments" (with "emission_ms" and "text") from a simultaneous system to this format:
-
-    python3 json2jsonl.py output_example.json > output_example.jsonl
-
-
 Other models/systems
 ====================
 - to be done
