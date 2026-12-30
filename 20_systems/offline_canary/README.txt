@@ -58,6 +58,22 @@ Output format:
 {"emission_time": 9.0, "start": 6.0, "end": 9.0, "text": "jte u třetího čtvrtletí"}
 
 
+Known issue: wrong "words" (found 30 Dec 2026, NOT fixed on purpose)
+====================================================================
+- The segment text ("text", formerly "segment") is correct. Use it in new work, not "words".
+- Duplicated words: "words" can also contain the first words of the next segment, so they are in both segments. When the text is made from "words", as in ../../30_segment-align, they are there twice:
+
+    "... strategický a smysluplný. To nám To nám ..."
+
+- Cause: segment times from Canary/NeMo sometimes overlap, and words_for_segment() in run_canary.py puts the words in the overlap into both segments.
+- How often (outputs/earnings-25): 0.5 % of segments in English ASR, 5-9 % in the translations. IWSLT outputs were not checked.
+- Missing words: rare. Two segments found in en, cs and fr:
+    432573437_1193.96_1794.20.en.jsonl, line 18: no words
+    438108546_22.84_617.24.cs.jsonl, line 63: 1 word of 22
+- Not fixed, because the alignment, preselection and annotations were made from these outputs. Do not mix fixed and unfixed outputs.
+- Consequence: offline Canary looks worse than it is, also in the annotations (Kimi campaign, 2026-10-13). In at least 1 Czech and 6 French confirmed items, the repetition is inside the span marked as harmful.
+
+
 json2jsonl.py
 =============
 - converts json with "segments" (with "emission_ms" and "text") from a simultaneous system to this format:
