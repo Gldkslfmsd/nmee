@@ -13,9 +13,10 @@ The simulation is computation-unaware: the emission time is the audio time recei
 Several jobs can run over the same files: each output is locked (<output>.lock directory) and finished
 outputs are skipped. If a job is killed, remove its *.lock directory before running again.
 
-Known bug: when the model repeats itself, the forced prefix can fill the whole decoder, and NeMo fails with
-an IndexError in format_hypotheses. The error is printed in full, the buffers are reset, and the
-simulation goes on with the same file. To be fixed in SimulStreaming.
+Known bug: when the model repeats itself, the forced prefix can fill the whole decoder, and NeMo fails:
+with an IndexError in format_hypotheses (greedy), or with a CUDA error that breaks the whole process (beam
+search). So the length is checked before each update. When the decoder is full, the state is printed, the
+buffers are reset, and the simulation goes on with the same file. To be fixed in SimulStreaming.
 
 When SimulStreaming crashes on a file with any other IndexError, the error is printed in full, and
 <output>.part (the translation until the error) and <output>.lock stay there, so that no job takes the
@@ -181,9 +182,24 @@ def log_error(online, name, time):
         log(f"  the state can't be printed: {e!r}")
 
 
+class DecoderFull(IndexError):
+    """The prompt with the forced prefix leaves no free position in the decoder."""
+
+
+def check_decoder(online):
+    """Raise DecoderFull if the next update would not fit in the decoder. NeMo doesn't check it."""
+    context, prefix = ([t for out in buffer for t in out]
+                       for buffer in (online.context_buffer, online.output_history))
+    length = online.asr.construct_prompt(context=context, prefix=prefix)[1].shape[1]
+    limit = online.model.transf_decoder.max_sequence_length
+    if length >= limit:
+        raise DecoderFull(f"prompt and forced prefix have {length} tokens, the decoder has {limit} positions")
+
+
 def is_full_decoder(error):
-    """Is it the known bug (see above)? It is recognized by the function that raised the IndexError."""
-    return traceback.extract_tb(error.__traceback__)[-1].name == "format_hypotheses"
+    """Is it the known bug (see above)? If it was not found by check_decoder, it is recognized by the
+    function that raised the IndexError."""
+    return isinstance(error, DecoderFull) or traceback.extract_tb(error.__traceback__)[-1].name == "format_hypotheses"
 
 
 def simulate(online, audio, chunk_size, name):
@@ -208,6 +224,7 @@ def simulate(online, audio, chunk_size, name):
         chunk = audio[round(begin * SAMPLE_RATE):round(end * SAMPLE_RATE)]
         online.insert_audio_chunk(chunk)
         try:
+            check_decoder(online)
             emit(online.process_iter(), end)
         except AssertionError:  # no output for this chunk; its audio stays in the buffer
             failed += 1
@@ -221,6 +238,7 @@ def simulate(online, audio, chunk_size, name):
             online.insert_audio_chunk(chunk)
         begin = end
     try:
+        check_decoder(online)
         emit(online.finish(), duration)
     except IndexError as e:
         log_error(online, name, duration)

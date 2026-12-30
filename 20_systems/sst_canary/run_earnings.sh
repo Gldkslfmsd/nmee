@@ -16,7 +16,7 @@
 
 chunk=1.5
 audio_len=30
-beams=1       # 1 = greedy, the default of SimulStreaming
+beams=5       # 1 = greedy, the default of SimulStreaming
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
