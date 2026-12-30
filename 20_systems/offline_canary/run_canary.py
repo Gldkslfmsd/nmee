@@ -2,7 +2,15 @@
 """Speech translation with NVIDIA Canary over one or more audio files.
 
 Writes one JSONL per (input file, source lang, target lang): one segment per
-line, with the words belonging to that segment nested under "words".
+line, with these fields:
+
+    start, end      seconds from the beginning of the audio
+    text            starts with a space; join the lines WITHOUT a space
+    start_offset, end_offset, words    extra, not mandatory
+
+"words" are the words belonging to that segment, each also starting with a
+space. There is no "emission_time",
+because Canary is offline.
 
 Example:
     python canary_translate.py -t cs pl -o out/ audio/*.mp3
@@ -20,7 +28,7 @@ from pathlib import Path
 
 from nemo.collections.asr.models import ASRModel
 
-SEG_KEYS = ("segment", "start_offset", "end_offset", "start", "end")
+SEG_KEYS = ("start_offset", "end_offset")  # extra, non-mandatory fields
 WORD_KEYS = ("word", "start_offset", "end_offset", "start", "end")
 
 
@@ -94,7 +102,10 @@ def words_for_segment(seg, words):
         if ws is None or we is None:
             continue
         if ws >= lo and we <= hi:
-            out.append(subset(w, WORD_KEYS))
+            rec = subset(w, WORD_KEYS)
+            # leading space as in the segment "text"
+            rec["word"] = " " + rec["word"].strip()
+            out.append(rec)
     return out
 
 
@@ -175,7 +186,14 @@ def write_jsonl(hyp, path):
     tmp = path.with_name(path.name + ".part")
     with tmp.open("w", encoding="utf-8") as f:
         for seg in segments:
-            rec = subset(seg, SEG_KEYS)
+            text = seg["segment"].strip()
+            rec = {
+                "start": seg["start"],
+                "end": seg["end"],
+                # the leading space separates it from the previous line
+                "text": " " + text if text else "",
+            }
+            rec.update(subset(seg, SEG_KEYS))
             rec["words"] = words_for_segment(seg, words)
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         f.flush()

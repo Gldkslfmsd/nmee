@@ -26,24 +26,43 @@ Output format:
 ==============
 
 - it is jsonl
-- one line is one output segment from Canary. (It will be post-edited in the following step -- because the sentence segmentation and gaps between segments are inaccurate, and we need some min segment length).
-- it looks like this:
+- the same format for all systems. Mandatory fields: start, end, text. Simultaneous systems also have emission_time, offline systems (Canary) do not. Any other fields are extra, follow-up scripts must not rely on them.
+- one line is one piece of output text, in the order in which it was emitted:
+    - Canary (offline): one output segment. (It will be post-edited in the following step -- because the sentence segmentation and gaps between segments are inaccurate, and we need some min segment length).
+    - simultaneous systems: the text that arrived in one update. It can be empty, or end in the middle of a word.
+- "text" has to be joined with the previous lines WITHOUT a space. It starts with a space when it starts a new word:
+
+    "".join(json.loads(line)["text"] for line in f)
+
+- it looks like this (Canary, pretty-printed here, it's on one line in the file):
 
 {
-  "segment": "Felhívjuk figyelmét arra, hogy ezek az előretekintő kijelentések a tizenkilencvenötös magántőke-peres peres reformtörvény biztonsági kikötő rendelkezései alá tartoznak, és az NTIC szeretné kihasználni a biztonsági kikötő védelmét ezekre a kijelentésekre.",
-  "start_offset": 600,  # not mandatory for other systems
-  "end_offset": 761,    # not mandatory for other systems
-  "start": 48.0,   # in seconds from begining of audio
-  "end": 60.88,    # in seconds from begining of audio
-  "words": [  # not mandatory if other system does not have them
+  "start": 48.0,   # in seconds from beginning of audio
+  "end": 60.88,    # in seconds from beginning of audio
+  "text": " Felhívjuk figyelmét arra, hogy ezek az előretekintő kijelentések a tizenkilencvenötös magántőke-peres peres reformtörvény biztonsági kikötő rendelkezései alá tartoznak, és az NTIC szeretné kihasználni a biztonsági kikötő védelmét ezekre a kijelentésekre.",
+  "start_offset": 600,  # not mandatory
+  "end_offset": 761,    # not mandatory
+  "words": [  # not mandatory. Each word starts with a space, as in "text"
     {
-      "word": "Felhívjuk",
-      "start_offset": 600, # not mandatory for ther systems
-      "end_offset": 606, # not mandatory for ther systems
-      "start": 48.0, # in seconds form the beginning of audio
-      "end": 48.480000000000004 # in seconds form the beginning of audio
+      "word": " Felhívjuk",
+      "start_offset": 600,
+      "end_offset": 606,
+      "start": 48.0, # in seconds from the beginning of audio
+      "end": 48.480000000000004 # in seconds from the beginning of audio
     },
     ...
+
+- a simultaneous system ("emission_time" is when the text was emitted, in seconds from beginning of audio; "start" is the previous emission time, "end" the current one):
+
+{"emission_time": 6.0, "start": 3.0, "end": 6.0, "text": ". Dobrý den, dámy a pánové, a víte"}
+{"emission_time": 9.0, "start": 6.0, "end": 9.0, "text": "jte u třetího čtvrtletí"}
+
+
+json2jsonl.py
+=============
+- converts json with "segments" (with "emission_ms" and "text") from a simultaneous system to this format:
+
+    python3 json2jsonl.py output_example.json > output_example.jsonl
 
 
 Other models/systems
