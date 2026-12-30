@@ -32,7 +32,9 @@ A=10_earnings-13.10./annotations/earnings-kimi
 I=../50_to-pearmut/10_earnings-kimi-13.10.
 iaa inter.earnings-cs $I/input/Kimi_cs.jsonl             $A-cs-*.jsonl
 iaa inter.earnings-fr $I/inputs-fr/doc-order.part1.jsonl $A-fr-*.jsonl
-iaa inter.earnings-pl $I/inputs-pl/doc-order.part1.jsonl $A-pl-*.jsonl
+# pl: without the first page (15 segments), the annotators discussed it together
+cat $A-pl-*.jsonl | grep -v '"item_i": 0[,}]' > "$tmp/pl.jsonl"
+iaa inter.earnings-pl $I/inputs-pl/doc-order.part1.jsonl "$tmp/pl.jsonl"
 
 # intra-annotator agreement: LuxParl lb-en, the same annotator annotated the same segments in two campaigns
 rename pass1 "20_lb/annotations/luxparl-Kimi_en-14.10..jsonl"
