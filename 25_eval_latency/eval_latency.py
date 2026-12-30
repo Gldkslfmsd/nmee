@@ -7,13 +7,16 @@ segmentation.
     python eval_latency.py --ref-dir canary/ --hyp-dir nemo_streaming/fr/asr-low+EuroLLM-9B -l fr -o eval/fr-low
     python eval_latency.py --ref-dir canary/ --hyp-dir nemo_streaming/asr/low -l en -o eval/asr-low
 
+run-eval.sh runs it for all simultaneous systems.
+
 Inputs, matched by file name <docid>.<lang>.jsonl in both directories:
-  --ref-dir   offline Canary output (run_canary.py): one line per segment with "segment" (text) and
+  --ref-dir   offline Canary output (run_canary.py): one line per segment with "text" or "segment" and
               "start"/"end" (seconds in the source audio); "words" are not needed by OmniSTEval.
               For a translation the Canary output in that target language, for ASR the transcript.
-  --hyp-dir   streaming output of nemo_streaming_{parakeet,llm,cascade}.py: one line per step with the
-              confirmed increment "text" and "emission_time" (seconds). "unconfirmed_text" is ignored:
-              only confirmed text counts as emitted. The older format (with "words") works too.
+  --hyp-dir   output of a simultaneous system in the common format (../20_systems/offline_canary/README.txt):
+              one line per step with the confirmed increment "text" and "emission_time" (seconds). The lines
+              are joined without a space, so a word can continue on the next line. Its time is then that of
+              its last piece. "unconfirmed_text" is used only with --emission first-stable.
 
 What the script does:
   1. converts the inputs into OmniSTEval's longform inputs, written to <outdir>/omnisteval_input/:
@@ -81,7 +84,7 @@ def load_reference(path):
     for rec in read_jsonl(path):
         if "start" not in rec or "end" not in rec:
             sys.exit(f"{path}: a line has no 'start'/'end' (segment timestamps): {rec}")
-        text = rec.get("segment")
+        text = rec.get("segment", rec.get("text"))  # "segment" is in the older format
         if text is None:  # fall back to the words
             text = " ".join(w.get("word", "") for w in rec.get("words", []))
         text = " ".join(str(text).split())  # one line, normalized spaces
@@ -102,8 +105,7 @@ def load_hypothesis(path, char_level, emission="confirmed"):
     and all previous words stay unchanged in the hypothesis (confirmed text + "unconfirmed_text") in every
     later line until the end of the output. Never later than the confirmation time.
     """
-    units, conf_delays, last_end = [], [], 0.0
-    snapshots = []  # (time_ms, number of confirmed units so far, unconfirmed tail units) per line
+    lines, last_end = [], 0.0  # lines: (time_ms, text, unconfirmed text)
     for ev in read_jsonl(path):
         if "end" in ev:
             last_end = max(last_end, float(ev["end"]))
@@ -111,11 +113,24 @@ def load_hypothesis(path, char_level, emission="confirmed"):
             if (ev.get("text") or "").strip():
                 sys.exit(f"{path}: a line with text has no 'emission_time': {ev}")
             continue
-        t_ms = float(ev["emission_time"]) * 1000.0
-        new = to_units(ev.get("text") or "", char_level)
-        units += new
+        lines.append((float(ev["emission_time"]) * 1000.0, ev.get("text") or "", ev.get("unconfirmed_text") or ""))
+
+    units = to_units("".join(text for _, text, _ in lines), char_level)
+    conf_delays = []
+    snapshots = []  # (time_ms, number of units confirmed so far, the units after them) per line
+    word = ""  # the last word so far, it can continue on the next line
+    for i, (t_ms, text, tail) in enumerate(lines):
+        if char_level:
+            conf_delays += [t_ms] * len(to_units(text, True))
+            snapshots.append((t_ms, len(conf_delays), to_units(tail, True)))
+            continue
+        word += text
+        new = word.split()
+        following = next((t for _, t, _ in lines[i + 1:] if t), " ")
+        # the last word is not complete if the next text continues it
+        word = new.pop() if new and not word[-1].isspace() and not following[0].isspace() else ""
         conf_delays += [t_ms] * len(new)
-        snapshots.append((t_ms, len(units), to_units(ev.get("unconfirmed_text") or "", char_level)))
+        snapshots.append((t_ms, len(conf_delays), to_units(word + tail, False)))
     prediction = "".join(units) if char_level else " ".join(units)
     if emission == "confirmed":
         return prediction, conf_delays, last_end
