@@ -75,7 +75,8 @@ for i, (lang, s) in enumerate(runs, 1):
     out = c.output_path(lang, s)
     out.parent.mkdir(parents=True, exist_ok=True)
     n, m = c.progress(lang, s)
-    m = min(m, args.limit or m)
+    if args.limit:                 # a segment without a translation isn't sent to the LLM
+        m = sum(bool(r["text"][c.TRANSLATION].strip()) for r in list(c.read_jsonl(c.input_path(lang, s)))[:args.limit])
     start = n
     for _ in range(ROUNDS):
         if n >= m:
