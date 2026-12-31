@@ -11,6 +11,7 @@
 3. runs the working models with 20_run.sh, one after another, 4 parallel requests (the limit of the API)
 4. runs 41_analyze_cs-random.py, the table is also in out/cs-random.txt
 
+Prints a progress line every 30 seconds, also when the API is slow to answer.
 The key is from E_INFRA_API_TOKEN or ../einfra_key.txt. Safe to run again: finished segments are skipped.
 """
 import argparse
@@ -19,6 +20,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -28,6 +31,7 @@ sys.path.insert(0, str(c.HERE.parent))
 import llm_backend
 
 PARALLEL = "4"
+PROGRESS_SECONDS = float(os.environ.get("PROGRESS_SECONDS") or 30)
 NOT_TEXT = re.compile(r"embed|rerank|whisper|tts|speech|audio|transcri|image|diffusion|flux|guard|moderation|ocr"
                       r"|\bbge\b|\be5\b", re.I)
 # Convenience labels of the API for its other models. The API doesn't tell which model is behind them: it returns
@@ -66,23 +70,54 @@ def probe(model, extras):
     return None, error
 
 
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+class Progress:
+    """with Progress(label, run, segments): a line with the finished segments of the run every 30 seconds"""
+
+    def __init__(self, label, run, segments):
+        self.label, self.run, self.segments = label, run, segments
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+
+    def loop(self):
+        t0 = time.time()
+        while not self.stop.wait(PROGRESS_SECONDS):
+            n = finished(self.run, self.segments)
+            log(f"{self.label}: {n}/{len(self.segments)} segments finished, running for {(time.time() - t0) / 60:.1f} min"
+                + (", waiting for the first answer" if n == 0 else ""))
+
+    def __enter__(self):
+        self.thread.start()
+
+    def __exit__(self, *exc):
+        self.stop.set()
+        self.thread.join()
+
+
 def finished(run, segments):
     return len(segments) - len(c.missing(run, segments))
 
 
-def trial(name, env):
+def trial(name, env, label):
     """Can the model answer the real requests? The first 100 segments, at most 15 minutes."""
     out = c.OUT / "trial" / f"{name.replace('/', '_')}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
+    out.with_name(out.name + ".done").unlink(missing_ok=True)      # of a previous trial
+    first = c.read_jsonl(c.INPUT_CS_RANDOM)[:100]
+    log(f"{label}: trial on {len(first)} segments")
     try:
-        subprocess.run([sys.executable, "../40_find_harmful_errors.py", "--backend", "einfra", "--model", name,
-                        "--input", str(c.INPUT_CS_RANDOM), "--output", str(out), "--limit", "100",
-                        "--show", "canary_asr", "canary_cs", "gold_transcript",
-                        "--annotate", "canary_asr", "canary_cs",
-                        "--group-size", "100", "--batch-size", PARALLEL], cwd=c.HERE, env=env, timeout=900)
+        with Progress(f"{label}, trial", out, first):
+            subprocess.run([sys.executable, "../40_find_harmful_errors.py", "--backend", "einfra", "--model", name,
+                            "--input", str(c.INPUT_CS_RANDOM), "--output", str(out), "--limit", "100",
+                            "--show", "canary_asr", "canary_cs", "gold_transcript",
+                            "--annotate", "canary_asr", "canary_cs",
+                            "--group-size", "100", "--batch-size", PARALLEL], cwd=c.HERE, env=env, timeout=900)
     except subprocess.TimeoutExpired:
         print("the trial took too long", flush=True)
-    return finished(out, c.read_jsonl(c.INPUT_CS_RANDOM)[:100])
+    return finished(out, first)
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -104,6 +139,7 @@ except (OSError, ValueError, LookupError, TypeError) as e:
 
 short = {alias: name for name, (alias, _) in llm_backend.EINFRA_MODELS.items()}
 chosen, skipped, seen = [], [], {}
+log(f"the API offers {len(offered)} models, asking each text model for a short answer")
 for model in offered:
     name = short.get(model, model)
     if NOT_TEXT.search(model):
@@ -120,6 +156,7 @@ for model in offered:
         continue
     extras = [llm_backend.EINFRA_MODELS[name][1]] if model in short else [LOW, {}]
     served, extra = probe(model, extras)
+    log(f"  {name}: {'ok' if served else 'no answer'}")
     if served is None:
         skipped.append((name, extra))
     elif served in seen:
@@ -150,18 +187,22 @@ segments = c.read_jsonl(c.INPUT_CS_RANDOM)
 
 status = []
 for i, (name, served, extra) in enumerate(chosen, 1):
-    print(f"\n##### {i}/{len(chosen)} {name}", flush=True)
+    label = f"model {i}/{len(chosen)} {name}"
+    print(f"\n##### {label}", flush=True)
     env = {**os.environ, "BACKEND": "einfra", "BATCH": PARALLEL, "ROUNDS": "3",
            "LLM_EXTRA_BODY": json.dumps(extra)}
     run = c.OUT / f"{name.replace('/', '_')}_cs-random.jsonl"
     n = finished(run, segments)
     if n < len(segments):
-        if n == 0 and trial(name, env) == 0:
+        if n == 0 and trial(name, env, label) == 0:
             status.append(f"{name}: FAILED, no usable answer in the trial")
+            log(status[-1])
             continue
-        subprocess.run(["./20_run.sh", "cs-random", name], cwd=c.HERE, env=env)
+        with Progress(label, run, segments):
+            subprocess.run(["./20_run.sh", "cs-random", name], cwd=c.HERE, env=env)
         n = finished(run, segments)
     status.append(f"{name}: {n}/{len(segments)} segments" + ("" if n == len(segments) else ", INCOMPLETE"))
+    log(f"finished {status[-1]}")
 
 summary()
 print("RESULTS\n  " + "\n  ".join(status) + "\n", flush=True)
