@@ -13,6 +13,7 @@ As of 30 Dec 2026. Offline Canary (en→cs/fr/pl) and the LuxParl MT (lb→en/de
 1. **Are the annotators reliable?** Polish moderately (kappa 0.45), Czech not enough (kappa 0.16–0.24, not proven better than chance). French is unknown.
 2. **Is Kimi reliable for preselection?** Yes for finding candidates: people confirm 60–86 % of its flags. But it probably misses many errors.
 3. **ASR vs. MT errors:** most harm comes from the translation (MT). ASR errors are confirmed less often, and are harder to decide.
+4. **Annotation time:** 17.5 hours, about 40 seconds per segment in the main campaigns.
 
 ## 1. Are the annotators reliable?
 
@@ -99,6 +100,34 @@ Conclusions:
 - Compute WER per segment, `asr` vs. `gold_transcript` (both are in the jsonl files), after normalizing case, punctuation and numbers.
 - Compare it with Kimi's label, and redo the two tables above by WER (e.g. WER = 0 vs. > 0).
 - Caution: the ASR transcript is from a separate Canary run, the translation is made directly from the audio. So WER shows how hard the segment is to recognize, not directly that the translation misheard it.
+
+## 4. How long the annotation took
+
+**17.5 hours of work in total**, of which 15.1 hours in the main campaigns.
+
+| | Annotator | Segments | Hours | Seconds per segment |
+|---|---|---|---|---|
+| en→cs | vh | 222 | 3.0 | 49 |
+| | dm | 200 | 2.0 | 37 |
+| | mk | 87 | 1.1 | 44 |
+| en→pl | smelly-poker-086 | 248 | 2.6 | 37 |
+| | mighty-evolution-129 | 248 | 1.2 | 17 |
+| en→fr | fresh-king-070 | 94 | 2.0 | 77 |
+| lb→en, de, fr | nr | 128 | 2.3 | 63 |
+| lb→en, second time | nr | 54 | 1.0 | 67 |
+| **Main campaigns** | **7 people** | **1,281** | **15.1** | **43** |
+| en→cs, 100 random segments | condemned-gherkin-648 | 100 | 0.4 | 14 |
+| en→cs, 174 more random segments | condemned-gherkin-648 | 174 | 0.8 | 16 |
+| en→cs, choosing the LLM (`early-experiments`) | one person, three user IDs | 149 | 1.2 | 30 |
+| **All** | | **1,704** | **17.5** | **37** |
+
+- A segment annotated by two people counts twice.
+- **Active time**, from the actions logged by Pearmut: a pause longer than a minute counts as one minute, as in Pearmut
+  itself. If pauses up to five minutes count as work, the total is 20.7 hours.
+- **Don't compare the speeds directly.** In LuxParl, a segment can have three translations. In the main campaigns, every
+  segment has a flag of the LLM; in the random samples, most are harmless.
+- Not included: reading the guidelines, discussions, and the demo campaign (40 minutes, `early-experiments/03_demo-iaa`).
+- Computed by `30_time.py`.
 
 ## How the intervals were computed
 
