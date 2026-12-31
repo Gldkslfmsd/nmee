@@ -11,8 +11,10 @@ MODEL = os.environ.get("MODEL") or "kimi-k3.1-pro"
 LANGS = ["cs", "pl", "fr"]                               # in this order
 GOLD, TRANSLATION = "gold_transcript", "translation"     # the only two texts, and names, that the LLM sees
 
-# The best offline system with ASR. NOT DECIDED YET, there are no quality scores: hy-mt3-30b is only a placeholder.
-# It changes only the order of the runs.
+# The best offline system with ASR, for all languages. Chosen by WMT, not by our own evaluation: in en-cs of WMT25, its
+# predecessor Shy-hunyuan-MT (7B) was 2nd in the human evaluation. In WMT26 en-cs, Qwen3.6-27B had ranks 16-21 of 30;
+# EuroLLM-9B was 34th of 42 by automatic metrics in WMT25. en-pl and en-fr weren't in WMT25 and WMT26: an assumption.
+# 30B rather than 7B: by the authors' own evaluation (arXiv 2611.27673).
 BEST = "hy-mt3-30b"
 
 # In the order in which they run. A system that is in several groups runs once, in the first of them.

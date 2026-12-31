@@ -20,7 +20,7 @@ llm-outputs/flags.<lang>.jsonl             all systems together, with their real
     2. research questions: a) Nemo + Qwen low / high / Qwen offline with ASR / with the gold transcript
                            b) the best offline LLM with ASR / with the gold transcript
     3. the others: c) simultaneous systems low / high, d) the larger models offline, e) everything else
-- The best offline LLM isn't decided yet, hy-mt3-30b is a placeholder (BEST in common.py).
+- The best offline LLM: Hy-MT3-30B for all languages, chosen by the results of WMT. The reasons are in common.py (BEST).
 - About 4,400 segments, the same documents for all systems and languages (docs.txt), those annotated by people first.
 - Time: about 19 hours for each 6 systems, with 4 parallel requests. Group 1 with DOA 19 hours, the 4 systems that
   group 2 adds 13 hours (it shares two with group 1), the 8 that group 3 adds 25 hours.
