@@ -3,9 +3,9 @@
 # as RELATIVE symlinks into the existing tree. The old tree is never modified.
 #
 # Usage (from the nmee repo root):
-#   bash make_organized_outputs.sh            # build / update
-#   bash make_organized_outputs.sh --clean    # delete organized-outputs/ first, then build
-#   DRY=1 bash make_organized_outputs.sh      # only print what would be linked
+#   bash organize_outputs.sh            # build / update
+#   bash organize_outputs.sh --clean    # delete organized-outputs/ first, then build
+#   DRY=1 bash organize_outputs.sh      # only print what would be linked
 #
 # To add a language or dataset: extend the variables below and, if needed,
 # copy one of the blocks.
@@ -19,6 +19,7 @@ OUT=organized-outputs
 EARN=earnings25
 EARN_SRC=en
 EARN_TGTS="cs pl fr"
+EARN_DOCS=290
 EARN_ROUND=kimi_2026-10-13      # annotation round "13.10." -- check the year
 
 LUX=luxparl
@@ -50,6 +51,15 @@ link_dir() {  # link every *.jsonl under <src dir> (recursively) into <dst dir>,
     while IFS= read -r -d '' f; do
         link "$f" "$dst/${f#$src/}"
     done < <(find "$src" -name '*.jsonl' -print0)
+}
+
+link_system() {  # link_system <output dir> <destination>: the whole dir, once it has an output
+    local src=$1 dst=$2 n
+    local files=("$src"/*.jsonl)
+    n=${#files[@]}
+    if (( n == 0 )); then echo "no outputs yet: $src" >&2; return; fi
+    (( n == EARN_DOCS )) || echo "incomplete: $src has $n of $EARN_DOCS documents" >&2
+    link "$src" "$dst"
 }
 
 ############################################################################
@@ -93,6 +103,18 @@ for t in $EARN_TGTS; do
         d=${d%/}; v=nemo-streaming_$(basename "$d"); v=${v/_$t-/_}
         link "$d" $P/20_systems/$v.eval
     done
+    # the newer systems have their outputs next to the code, in 20_systems/<system>/.
+    # Not linked, because they are old or not used: sst_canary/$t, alignatt4llm/$t (without -high or -low),
+    # sst_canary/old-runs, and DOA/$t-{high,low} (Phi-4, dropped for its bad quality)
+    for lat in high low; do
+        link_system 20_systems/sst_canary/$t-$lat     $P/20_systems/sst-canary_$lat
+        link_system 20_systems/alignatt4llm/$t-$lat   $P/20_systems/alignatt4llm_$lat
+        link_system 20_systems/DOA/qwen3-omni-$t-$lat $P/20_systems/doa-qwen3-omni_$lat
+    done
+    for d in 20_systems/offline_llm/$t/*/; do      # <model>, or gold+<model>: from the gold transcript, not ASR
+        d=${d%/}; link_system "$d" $P/20_systems/offline-llm_$(basename "$d")
+    done
+    link_system 20_systems/offline_qwen3omni/$t $P/20_systems/offline-qwen3-omni
 done
 
 # --- 30_segment-align ---
