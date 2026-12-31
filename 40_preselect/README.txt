@@ -7,10 +7,10 @@ Input: the aligned segments from 30_segment-align. Output: jsonl, see the format
 ## Files
 
 40_find_harmful_errors.py   the preselection, --help describes all options
-41_run.sh                   runs it on a whole dataset (earnings, luxparl) through the e-INFRA API
+41_run.sh                   how the annotated data were created: the exact commands of the October runs
 45_analyze_agreement.py     agreement of several runs: kappa, confusion matrices
 46_sanity_check.py          flags that are wrong by construction, no human annotation needed
-50_glm-vs-kimi-pl/          is GLM as good as Kimi? On the annotated en-pl documents, see README.txt there
+50_glm-vs-kimi/             is GLM as good as Kimi? On the annotated en-pl and lb segments, see README.txt there
 
 harm_llm.py                 choosing the systems, grouping of segments, parsing of the answers
 prompts.py                  the prompts and the answer schema
@@ -18,8 +18,9 @@ llm_backend.py              vllm, OpenAI-compatible API, e-INFRA; also used by 7
 
 ## How to run
 
-    export E_INFRA_API_TOKEN=...                      # or keep the key in einfra_key.txt (not in git)
-    ./41_run.sh earnings out-new Kimi cs pl
+    export E_INFRA_API_TOKEN=$(cat einfra_key.txt)     # the key is not in git
+    python3 40_find_harmful_errors.py --backend einfra --model Kimi --input input.jsonl --output f.jsonl \
+        --show canary_asr canary_cs gold_transcript --annotate canary_asr canary_cs --group-size 100
 
 AI.ufal works as well (key: ai.ufal_key.txt; set it in LLM_API_KEY):
 
@@ -36,11 +37,11 @@ AI.ufal works as well (key: ai.ufal_key.txt; set it in LLM_API_KEY):
 Settings: group size 100, temperature 0, low reasoning effort for Kimi and GLM. The gold transcript is shown,
 except in no-gold-*.
 
-out/       earnings-25, 22671 segments, October 2026. Kimi was used for the annotations.
+out/       earnings-25, 22671 segments, October 2026. Kimi cs, fr, pl were used for the annotations.
              finished segments   cs      de      fr      pl
              Kimi                22615   22654   22670   14799
              Gemma4              22671   22671   22671   22635
-out-lb/    LuxParl, 15977 segments, October 2026
+out-lb/    LuxParl, 15977 segments, October 2026. Kimi_en+de+fr was used for the annotations.
              Kimi_en+de+fr 13640, GLM_en+de+fr 15977
              Kimi_en 541 and no-gold-Kimi_en 533: only the beginning
 out2/      earnings-25, Kimi cs again, stopped after 11249 segments: shows how much Kimi agrees with itself.
