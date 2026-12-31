@@ -1,0 +1,12 @@
+# API keys
+*key.txt
+# LLM outputs and inputs, see README.txt
+out*/
+/*.jsonl
+# test files, logs of jobs
+old/
+*.o[0-9]*
+.qsubmit-*
+.history-*
+__pycache__/
+p3.12
