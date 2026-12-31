@@ -14,7 +14,8 @@ for latency in high low; do
     model=qwen3-omni
     MODEL=$model ./run_earnings.sh {cs,fr,pl}-$latency || status=1
 
-    model=phi4
-    MODEL=$model ./run_earnings.sh fr-$latency || status=1
+    # we won't use phi4 at all because it's bad quality
+#    model=phi4
+#    MODEL=$model ./run_earnings.sh fr-$latency || status=1
 done
 exit $status
