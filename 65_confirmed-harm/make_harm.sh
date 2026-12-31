@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes confirmed.<lang>.jsonl and harm.<lang>.jsonl for all languages, see README.txt and RESULTS.md.
+# Makes confirmed.<lang>.jsonl and systems.<lang>.jsonl for all languages, see README.txt and RESULTS.md.
 # Run it again after a change of the annotations or of the aligned outputs of the systems.
 #
 #   ./make_harm.sh
@@ -20,7 +20,7 @@ make() {  # make <dir> <lang> <annotators needed> <aligned systems> <LLM presele
         && python3 ../60_annotations/20_only_confirmed.py "$tmp/gold.jsonl" --no-asr --lan "$lan" \
             --min-harmful "$min" --join-neighbours $WORD_BY_WORD -o "$dir/confirmed.$lan.jsonl" 2>> "$tmp/log" \
         && python3 10_filter_harm.py --confirmed "$dir/confirmed.$lan.jsonl" "$systems" \
-            -o "$dir/harm.$lan.jsonl" 2>> "$tmp/log" \
+            -o "$dir/systems.$lan.jsonl" 2>> "$tmp/log" \
         || { cat "$tmp/log"; exit 1; }
     ! grep "NOT IN INPUT" "$tmp/log" || exit 1
     echo "$dir $lan: $(wc -l < "$dir/confirmed.$lan.jsonl") confirmed"
