@@ -9,7 +9,7 @@
 
 On the cluster:  qsubmit "./20_run_all.py" --jobname kimi-all
 
-One system after another, 4 parallel requests: the limit of the API, so don't run it twice at once.
+One system after another, 4 parallel requests (--batch-size): the limit of the API, so don't run it twice at once.
 Safe to interrupt and run again: finished segments are skipped, failed ones are repeated.
 The key is from E_INFRA_API_TOKEN or ../einfra_key.txt.
 """
@@ -33,6 +33,8 @@ ap.add_argument("--status", action="store_true", help="only show what is finishe
 ap.add_argument("--lang", nargs="+", choices=c.LANGS, default=c.LANGS)
 ap.add_argument("--group", nargs="+", choices=c.GROUPS, help="only these groups of systems, see common.py")
 ap.add_argument("--limit", type=int, help="only the first N segments of each system, into llm-outputs/trial")
+ap.add_argument("--batch-size", type=int, default=4, choices=range(1, 5), metavar="N",
+                help="parallel requests, 1 to 4 (the limit of the API). It can be changed when continuing")
 ap.add_argument("--backend", default="einfra", help="dummy: a test without the API")
 args = ap.parse_args()
 
@@ -82,7 +84,7 @@ for i, (lang, s) in enumerate(runs, 1):
         p = subprocess.run([sys.executable, "../40_find_harmful_errors.py", "--backend", args.backend,
                             "--model", c.MODEL, "--input", str(c.input_path(lang, s)), "--output", str(out),
                             "--resume", "--show", c.GOLD, c.TRANSLATION, "--annotate", c.TRANSLATION,
-                            "--group-size", "100", "--batch-size", "4",
+                            "--group-size", "100", "--batch-size", str(args.batch_size),
                             *(["--limit", str(args.limit)] if args.limit else [])], cwd=c.HERE, env=env)
         before, n = n, c.progress(lang, s)[0]
         if p.returncode or args.limit:
