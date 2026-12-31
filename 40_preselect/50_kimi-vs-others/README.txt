@@ -78,6 +78,8 @@ Gemma4    2/9 = 22 % (6-55)   2/8 = 25 %   6/91 = 7 %      0.15     not proven
 - 9 harmful translations are too few to compare the models with each other. Kimi found 4 and missed 5, so even a
   model that finds none, or all, does not differ significantly from Kimi (McNemar p = 0.12 and 0.06).
 
+Conclusions for people: REPORT.md
+
 cs-random: results on 31 Dec 2026, 274 segments (the 100 of October and 174 of random-cs-2: 13 of its 23 pages),
 29 harmful translations. Not all models had finished.
 
