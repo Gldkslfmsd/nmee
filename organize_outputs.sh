@@ -235,7 +235,7 @@ for f in 70_rules/lb/*.jsonl; do link "$f" $LP/70_rules/lb-rules/$(basename "$f"
 # NOT MAPPED YET (unclear dataset / language) -- add when decided:
 #   70_rules/{o,o2,o3,v,s,abc,rules,synth-claude,synth-claude2}.jsonl (+ .llm-cache)
 #   70_rules/compare-models/...
-#   80_eval-harm/{o,g4,g4.cs}.jsonl
+#   80_eval-harm/old/same_harm.*.jsonl (not used)
 #   30_segment-align/format.jsonl, 40_preselect/*.jsonl (root), 60_annotations/*.jsonl (root)
 ############################################################################
 
