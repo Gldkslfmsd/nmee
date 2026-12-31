@@ -1,3 +1,4 @@
 input/
 llm-outputs/trial/
 __pycache__/
+llm-outputs/speed_test.log
