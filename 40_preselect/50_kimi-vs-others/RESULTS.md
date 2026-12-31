@@ -33,6 +33,24 @@
   usable answer. qwen4.0-35b failed for about half of the segments when we last looked. The cause isn't known yet,
   so this doesn't say that they are bad at finding harm.
 
+## Combinations of models
+
+All 127 combinations of the seven models were tried. A segment is checked if **any** of the models flags it:
+
+| | Harm found | Flags confirmed | To check per 1,000 segments |
+|---|---|---|---|
+| kimi-k3.1-pro alone | 13/29 = 45 % | 13/26 = 50 % | 104 |
+| **+ glm-5** | **16/29 = 55 %** | 16/32 = 50 % | 141 |
+| + glm-5 + gpt-oss-120B | 17/29 = 59 % | 17/38 = 45 % | 176 |
+| all seven | 18/29 = 62 % | 18/48 = 38 % | 211 |
+
+- **Two models are enough.** The second one adds 3 harmful segments, a third one only 1, all the others together 1 more.
+- **Requiring agreement doesn't help.** When both kimi-k3.1-pro and glm-5 must flag it, 8/29 are found and 8/17 = 47 %
+  confirmed: less harm, not more precision. Even when all seven agree, only 3 of 7 flags are confirmed.
+- **The gain of the pair is uncertain:** 0 to 21 percentage points more harm than kimi-k3.1-pro alone (95 %, bootstrap
+  over documents). When the best pair is chosen on one half of the documents, it finds 47 % on the other half, and
+  kimi-k3.1-pro alone 45 %.
+
 ## Speed
 
 Measured once for each model on 2,562 segments (4.9 hours of audio), with 4 parallel requests, on 31 December in the
