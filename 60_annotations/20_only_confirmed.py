@@ -15,6 +15,7 @@ from different files are put together in one record; a system that is in more th
 A target is confirmed harmful when
   default: every annotator who saw it marked an error span in it (the same rule as in pearmut_to_jsonl.py)
   --any:   at least one annotator who saw it marked an error span in it
+  --min-harmful N: at least N annotators marked an error span in it
 A segment is printed if at least one of its targets is confirmed harmful; only the confirmed targets
 are kept in it. --no-asr and --lan remove targets before this is decided, so a segment whose only
 confirmed target is removed is not printed.
@@ -22,6 +23,7 @@ confirmed target is removed is not printed.
 Output format (JSONL on stdout, or -o FILE), one segment per line:
   document, dataset, src_language, audio, beg, end, asr, asr_system, gold_transcript,
   targets: [{tgt_lan, system, text,
+             judged_by, harmful_by,                          # number of annotators
              harm_spans: [{span, span_start, span_end}],      # human-confirmed, end exclusive
              ai_suggested_spans: [{span, span_start, span_end, intended, harm_types, harmfulness,
                                    explanation, error_source}]}]
@@ -106,12 +108,13 @@ def merge_spans(span_lists):
     return merged
 
 
-def combine(users, any_mode):
-    """(confirmed harmful?, merged human spans) for one target; None if no annotator saw it."""
+def combine(users, min_harmful):
+    """min_harmful: how many annotators must mark it; None = all who saw it.
+    (confirmed harmful?, merged human spans) for one target; None if no annotator saw it."""
     if not users:
         return None, []
     golds = [u["gold"] for u in users.values()]
-    gold = any(golds) if any_mode else all(golds)
+    gold = all(golds) if min_harmful is None else sum(map(bool, golds)) >= min_harmful
     if not gold:
         return False, []
     return True, merge_spans([u["spans"] for u in users.values() if u["gold"]])
@@ -126,11 +129,11 @@ def selected(system, entry, asr_system, no_asr, langs):
     return (entry["target"].get("tgt_lan") or "").lower() in langs
 
 
-def build(seg, any_mode, no_asr=False, langs=None):
+def build(seg, min_harmful, no_asr=False, langs=None):
     """The output record with the confirmed targets only, or None if no target is confirmed."""
     asr_system = seg["rec"].get("asr_system")
     wanted = {s: e for s, e in seg["targets"].items() if selected(s, e, asr_system, no_asr, langs)}
-    verdicts = {s: combine(e["users"], any_mode) for s, e in wanted.items()}
+    verdicts = {s: combine(e["users"], min_harmful) for s, e in wanted.items()}
     if not any(v[0] for v in verdicts.values()):
         return None
     out = {f: seg["rec"].get(f) for f in SEGMENT_FIELDS}
@@ -144,6 +147,8 @@ def build(seg, any_mode, no_asr=False, langs=None):
             "tgt_lan": t.get("tgt_lan"),
             "system": system,
             "text": t.get("text"),
+            "judged_by": len(entry["users"]),
+            "harmful_by": sum(bool(u["gold"]) for u in entry["users"].values()),
             "harm_spans": [{"span": s["text"], "span_start": s["start"], "span_end": s["end"]}
                            for s in spans],
             "ai_suggested_spans": entry["ai"],
@@ -155,8 +160,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+", help="output(s) of pearmut_to_jsonl.py")
     ap.add_argument("-o", "--output", help="output file (default: stdout)")
-    ap.add_argument("--any", action="store_true", dest="any_mode",
-                    help="a target is confirmed if at least one annotator marked it (default: all who saw it)")
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--any", action="store_const", const=1, dest="min_harmful",
+                   help="a target is confirmed if at least one annotator marked it (default: all who saw it)")
+    g.add_argument("--min-harmful", type=int, metavar="N",
+                   help="a target is confirmed if at least N annotators marked it")
     ap.add_argument("--no-asr", action="store_true",
                     help="leave out the ASR target (the system in asr_system)")
     ap.add_argument("--lan", nargs="+", metavar="LAN",
@@ -171,7 +179,7 @@ def main():
     try:
         for seg in segments.values():
             stats["segments"] += 1
-            rec = build(seg, args.any_mode, args.no_asr, langs)
+            rec = build(seg, args.min_harmful, args.no_asr, langs)
             if rec is None:
                 continue
             stats["segments confirmed harmful (printed)"] += 1

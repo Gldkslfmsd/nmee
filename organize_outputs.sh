@@ -203,6 +203,9 @@ done
 # --- 60_annotations ---
 link_dir 60_annotations/20_lb $LP/60_annotations/$LUX_ROUND
 
+# --- 65_confirmed-harm ---
+for f in 65_confirmed-harm/luxparl/*.jsonl; do link "$f" $LP/65_confirmed-harm/$LUX_ROUND/$(basename "$f"); done
+
 # --- 70_rules ---
 for f in 70_rules/lb/*.jsonl; do link "$f" $LP/70_rules/lb-rules/$(basename "$f"); done
 

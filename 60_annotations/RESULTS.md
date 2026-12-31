@@ -6,6 +6,7 @@ As of 30 Dec 2026. Offline Canary (en→cs/fr/pl) and the LuxParl MT (lb→en/de
 - The question is always: is the translation of the segment harmful or not? "Undecidable" counts as not harmful.
 - Error bars are 95 % confidence intervals.
 - Detailed reports: `./30_iaa.sh` and `./30_eval.sh`.
+- How much confirmed harm there is for evaluating the systems, and by which condition: `../65_confirmed-harm/RESULTS.md`.
 
 **Summary**
 

@@ -4,7 +4,7 @@ As of 31 December 2026. There will be no more human annotation: we work with the
 
 **Summary**
 
-1. **Main evaluation: no LLM preselection is needed.** We have 397 confirmed harmful translations by offline Canary.
+1. **Main evaluation: no LLM preselection is needed.** We have 358 confirmed harmful translations by offline Canary.
    The judge looks for each of them in the other systems: "System B repeats X % of the harm of Canary."
 2. **Second check: preselect with `kimi-k3.1-pro`,** 2,000 segments per language, all systems. It shows whether the
    ranking changes when the errors come from all systems, not only from Canary. These are "LLM-flagged errors", not harm.
@@ -12,17 +12,10 @@ As of 31 December 2026. There will be no more human annotation: we work with the
 
 ## 1. What people have confirmed
 
-| | Harmful translations | How they were found | 95 % interval for one system | Detectable difference of two systems |
-|---|---|---|---|---|
-| en→cs | 153 | 125 flagged by Kimi, 28 more in random segments | ± 6 points | 10 points |
-| en→fr | 67 | flagged by Kimi | ± 9 points | 15 points |
-| en→pl | 177 | flagged by Kimi | ± 6 points | 9 points |
-| **all** | **397** | | **± 4 points** | **6 points** |
+**358 harmful translations by offline Canary: cs 114, fr 67, pl 177.** All were flagged by Kimi in October. The table,
+the conditions and the detectable differences are in `../../65_confirmed-harm/RESULTS.md`.
 
-Harmful = marked by all annotators who saw it. The last two columns assume that a system repeats about 17 % of the harm
-(as in October), that two systems differ on 20 % of it, one planned comparison, and 80 % power. For comparing all systems
-with each other, 9–10 points are needed on all three languages together. Harm from the same document isn't quite
-independent, so the real intervals are somewhat wider.
+For comparing all systems with each other, they must differ by about 10 points on all three languages together.
 
 ## 2. Systems
 
@@ -41,7 +34,7 @@ The four `gold+` runs of the offline LLMs translate the gold transcript: they ca
 ## 3. How to evaluate
 
 **Main: confirmed harm**
-1. Run the judge for each of the 397 harms on every other system.
+1. Run the judge for each of the 358 harms on every other system.
 2. Check the judge on the human verdicts that already exist (`../../70_rules`).
 3. Report the share of repeated harm for each system, for each language and for all together, with paired tests
    (`../../80_eval-harm/eval_systems.py`).
@@ -90,8 +83,8 @@ two LLMs agree finds less harm and isn't more precise.
 ## 5. Limits
 
 - The confirmed harm comes from **one system**. Systems similar to Canary may look worse than they are.
-- Most of it was **found by Kimi**, so kinds of harm that LLMs miss are rare in it, e.g. one odd word such as "trati"
-  for "trajectory". Only the 28 from random segments were found without an LLM.
+- All of it was **flagged by Kimi**, so kinds of harm that LLMs miss are rare in it, e.g. one odd word such as "trati"
+  for "trajectory".
 - **Czech annotators agreed weakly** (kappa 0.16–0.24), French had only one annotator.
 - The LLMs were tested only on **en→cs and offline Canary**.
 - The whole evaluation depends on the **judge**. If it is wrong more often for some systems, the ranking is wrong too.
