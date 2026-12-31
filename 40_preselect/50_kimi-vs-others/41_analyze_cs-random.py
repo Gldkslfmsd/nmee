@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Do the LLMs detect harm better than chance? On 100 random en-cs segments, all of them annotated.
+"""Do the LLMs detect harm better than chance? On random en-cs segments, all of them annotated:
+the 100 of October, and those of 31_make_campaign_cs-random.py if they are in annotations/.
 
     python3 41_analyze_cs-random.py [--undecidable no|harmful|skip]
 
@@ -27,7 +28,7 @@ for (a, _), v in c.random_verdicts().items():
     if verdict == "undecidable" and args.undecidable == "skip":
         continue
     gold[a] = verdict == "harmful" or (verdict == "undecidable" and args.undecidable == "harmful")
-records = [r for r in c.read_jsonl(c.RANDOM / "head-100-dummy.jsonl") if c.audio(r) in gold]
+records = [r for r in c.read_jsonl(c.INPUT_CS_RANDOM) if c.audio(r) in gold]
 
 paths = {"Kimi": c.KIMI_CS, "Gemma4": c.KIMI_CS.with_name("Gemma4_cs.jsonl")}
 for p in sorted(c.OUT.glob("*_cs-random.jsonl")):
@@ -58,7 +59,7 @@ rows, found = [], {}
 for name, path in paths.items():
     left = {c.audio(r) for r in c.missing(path, records)}
     seen = {a: h for a, h in gold.items() if a not in left}
-    if len(left) > 5:
+    if len(left) > 0.05 * len(gold):
         print(f"WARNING: {name}: {len(left)} of {len(gold)} segments not finished, left out")
         continue
     flags = {a for a, _ in c.flagged(c.read_jsonl(path), ["canary_cs"])} & set(seen)

@@ -50,6 +50,10 @@ or
 1. ./20_run.sh cs-random            GLM and gpt-oss-120B on input.cs-random.jsonl: the whole
                                     requests of October with these segments (105 requests, 2562 segments)
                                     other models: ./20_run.sh cs-random <model...>
+   optional: python3 31_make_campaign_cs-random.py
+                                    300 more random segments from the same requests, for more reliable results:
+                                    pearmut add out/random-cs-2.json, save the export as
+                                    annotations/random-cs-2.jsonl
 2. python3 41_analyze_cs-random.py  recall, precision, false alarms, Fisher's exact test, Holm correction
 
 Kimi and Gemma4 are from the October runs (31 Dec 2026):

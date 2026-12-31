@@ -26,7 +26,7 @@ def names(group):
     return [c.audio(r) for r in group]
 
 
-sample = {a for a, _ in c.random_verdicts()}
+sample = {a for a, _ in c.random_verdicts(first_round=True)}
 groups = groups_of(c.read_jsonl(c.NMEE / "30_segment-align/canary-skimmed.jsonl"))
 wanted = {i for i, g in enumerate(groups) if sample & set(names(g))}
 

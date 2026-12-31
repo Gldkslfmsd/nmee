@@ -18,6 +18,9 @@ INPUT_CS_RANDOM = HERE / "input.cs-random.jsonl"
 KIMI_CS = NMEE / "40_preselect/out/Kimi_cs.jsonl"                   # the October run, all of earnings-25
 RANDOM = NMEE / "60_annotations/early-experiments/04_annotate-all"  # 100 random en-cs segments, all annotated
 NEW_ANNOTATIONS = HERE / "annotations"                             # put the exports from Pearmut here
+RANDOM2 = "random-cs-2"                                            # more of them, by 31_make_campaign_cs-random.py
+RANDOM2_INPUT = OUT / f"campaign-input.{RANDOM2}.jsonl"
+RANDOM2_ANNOTATIONS = NEW_ANNOTATIONS / f"{RANDOM2}.jsonl"
 
 
 class Dataset:
@@ -141,9 +144,13 @@ def verdicts(pearmut, campaign_input, systems):
     return dict(res)
 
 
-def random_verdicts():
-    """The random en-cs segments. Not preselected by any LLM, so they show also what the LLMs miss."""
-    return verdicts([RANDOM / "data/annotations/dummy_cs.jsonl"], RANDOM / "head-100-dummy.jsonl", ["canary_cs"])
+def random_verdicts(first_round=False):
+    """The random en-cs segments. Not preselected by any LLM, so they show also what the LLMs miss.
+    first_round: only the 100 of October, without those of 31_make_campaign_cs-random.py"""
+    res = verdicts([RANDOM / "data/annotations/dummy_cs.jsonl"], RANDOM / "head-100-dummy.jsonl", ["canary_cs"])
+    if not first_round and RANDOM2_ANNOTATIONS.exists():
+        res.update(verdicts([RANDOM2_ANNOTATIONS], RANDOM2_INPUT, ["canary_cs"]))
+    return res
 
 
 def harmful(v):
