@@ -54,6 +54,11 @@ or
                                     300 more random segments from the same requests, for more reliable results:
                                     pearmut add out/random-cs-2.json, save the export as
                                     annotations/random-cs-2.jsonl
+   annotations/random-cs-2.claude-opus.jsonl
+                                    the same 300 segments judged by Claude Opus 5.6 in Claude Code, 31 Dec 2026,
+                                    from the guidelines, the gold transcript and the translation, without audio.
+                                    It had seen the 9 harmful translations of the first 100 before.
+                                    Not used by 41_analyze_cs-random.py. Annotate first, then look at it.
 2. python3 41_analyze_cs-random.py  recall, precision, false alarms, Fisher's exact test, Holm correction
 
 Kimi and Gemma4 are from the October runs (31 Dec 2026):
