@@ -43,7 +43,7 @@ total=$(wc -l < "$INPUT")
 
 failed=0
 for MODEL in "${MODELS[@]}"; do
-    output=$OUT/${MODEL}_$DATASET.jsonl
+    output=$OUT/${MODEL//\//_}_$DATASET.jsonl          # a name can contain /
     echo "=== $MODEL -> $output"
     [ "$BACKEND" = einfra ] && python3 log_model.py "$MODEL" | tee -a "$OUT/models.log"
     finished=0

@@ -20,7 +20,7 @@ line = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "name": name, "alias": alias
 
 def call(path, body=None):
     req = urllib.request.Request(
-        llm_backend.EINFRA_URL + path, data=json.dumps(body).encode() if body else None,
+        (os.environ.get("LLM_API_BASE") or llm_backend.EINFRA_URL).rstrip("/") + "/" + path, data=json.dumps(body).encode() if body else None,
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['E_INFRA_API_TOKEN']}"})
     with urllib.request.urlopen(req, timeout=120) as f:
         return json.load(f)

@@ -45,6 +45,8 @@ lb-de     26/32 = 81 %      17/18 = 94 %      17/26 = 65 %
 The segments of 60_annotations/early-experiments/04_annotate-all: chosen at random, all annotated by one person,
 9 of 100 translations are harmful. No LLM preselected them, so they show also what the LLMs miss.
 
+   ./21_run_all_cs-random.py        all steps at once, for all models that the API offers (--list: show them)
+or
 1. ./20_run.sh cs-random            GLM, gpt-oss-120B, DeepSeek, qwen3.8-27b on input.cs-random.jsonl: the whole
                                     requests of October with these segments (105 requests, 2562 segments)
                                     other models: ./20_run.sh cs-random <model...>

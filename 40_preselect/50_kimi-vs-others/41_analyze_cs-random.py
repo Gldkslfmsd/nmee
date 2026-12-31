@@ -76,14 +76,15 @@ for i, r in enumerate(sorted(rows, key=lambda r: r[-1])):
 
 print(f"{len(gold)} random segments, {sum(gold.values())} harmful translations; undecidable: "
       f"{ {'no': 'not harmful', 'harmful': 'harmful', 'skip': 'left out'}[args.undecidable] }\n")
-print(f"{'':16} {'n':>4} {'found harm (recall)':24} {'precision':24} {'false alarms':22} {'p':>7} {'p Holm':>7}  vs. Kimi")
+W = max(16, *(len(r[0]) for r in rows))
+print(f"{'':{W}} {'n':>4} {'found harm (recall)':24} {'precision':24} {'false alarms':22} {'p':>7} {'p Holm':>7}  vs. Kimi")
 for name, n, tp, fp, fn, tn, p in rows:
     versus = ""
     if name != "Kimi" and "Kimi" in found:
         (x, hx), (k, hk) = found[name], found["Kimi"]
         b, d = len((x - k) & hk), len((k - x) & hx)
         versus = f"{b}:{d}, p = {mcnemar(b, d):.2f}"
-    print(f"{name:16} {n:4} {wilson(tp, tp + fn):24} {wilson(tp, tp + fp):24} {wilson(fp, fp + tn):22} "
+    print(f"{name:{W}} {n:4} {wilson(tp, tp + fn):24} {wilson(tp, tp + fp):24} {wilson(fp, fp + tn):22} "
           f"{p:7.4f} {holm[name]:7.4f}  {versus}")
 
 n, h = len(gold), sum(gold.values())

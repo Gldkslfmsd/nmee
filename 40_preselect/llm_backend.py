@@ -218,6 +218,8 @@ class APIBackend(Backend):
                   f"{self.base}/v1", file=sys.stderr)
         self.url = self.base + "/chat/completions"
         self.model, self.extra = self.MODELS.get(cfg.model, (cfg.model, {}))
+        # more body fields for models that are not in the table, as a JSON object
+        self.extra = {**json.loads(os.environ.get("LLM_EXTRA_BODY") or "{}"), **self.extra}
         names = [n.strip() for n in cfg.api_key_env.split(",") if n.strip()]
         self.key = next((os.environ[n] for n in names if os.environ.get(n, "").strip()), "")
         if not self.key:
