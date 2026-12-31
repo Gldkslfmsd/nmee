@@ -5,9 +5,9 @@ As of 31 December 2026. This is the test set for evaluating repeated harm. There
 | | **Confirmed harm** | Confirmed by | Stricter check | Marked spans | 95 % interval for one system | Detectable difference of two systems |
 |---|---|---|---|---|---|---|
 | en→cs | **114** | at least 2 of the 2–3 annotators | 93, all annotators agree | 151 | ± 7 points | 12 points |
-| en→pl | **177** | both annotators | the same 177 | 439 | ± 6 points | 9 points |
+| en→pl | **177** | both annotators | the same 177 | 223 | ± 6 points | 9 points |
 | en→fr | **67** | the only annotator | – | 91 | ± 9 points | 15 points |
-| **Earnings together** | **358** | | | 681 | ± 4 points | 7 points |
+| **Earnings together** | **358** | | | 465 | ± 4 points | 7 points |
 | lb→en | **70** | the only annotator | 32, marked both times | 75 | | |
 | lb→fr | **56** | the only annotator | – | 62 | | |
 | lb→de | **26** | the only annotator | – | 31 | | |
@@ -17,6 +17,9 @@ As of 31 December 2026. This is the test set for evaluating repeated harm. There
   "Undecidable" isn't harmful. All of them were flagged by Kimi before the annotation.
 - A translation can have several marked spans. They come from all annotators who marked it, so not every span was
   confirmed by two people. Overlapping spans are joined.
+- **The verification rules are written per span.**
+- One Polish annotator (smelly-poker-086) marked each word separately. The spans of this annotator are joined if there
+  are only spaces and punctuation between them (`--join-neighbours`). Without it, pl would have 439 spans.
 - **Earnings and LuxParl are separate evaluations**: other systems, and LuxParl is only one document.
 - The last two columns assume that a system repeats about 17 % of the harm (as in October), that two systems differ on
   20 % of it, one planned comparison, and 80 % power. Harm from the same document isn't quite independent, so the real

@@ -16,6 +16,9 @@ A target is confirmed harmful when
   default: every annotator who saw it marked an error span in it (the same rule as in pearmut_to_jsonl.py)
   --any:   at least one annotator who saw it marked an error span in it
   --min-harmful N: at least N annotators marked an error span in it
+--join-neighbours ANNOTATOR: for annotators who marked word by word. Spans of this annotator become one if only
+spaces and punctuation are between them. It is done before the spans of all annotators are put together.
+
 A segment is printed if at least one of its targets is confirmed harmful; only the confirmed targets
 are kept in it. --no-asr and --lan remove targets before this is decided, so a segment whose only
 confirmed target is removed is not printed.
@@ -33,6 +36,7 @@ import argparse
 import json
 import os
 import sys
+import unicodedata
 from collections import Counter, OrderedDict
 
 NO_USER = "_combined"  # used for records without "gold_by_annotator"
@@ -51,7 +55,7 @@ def audio_name(rec):
     return os.path.basename(rec.get("audio") or "") or f"{rec.get('document')}_{rec.get('beg')}_{rec.get('end')}"
 
 
-def load(paths, stats):
+def load(paths, stats, join=()):
     """{segment key: {"rec": first record, "targets": OrderedDict(system -> {"target", "ai", "users"})}}"""
     segments = OrderedDict()
     for path in paths:
@@ -90,7 +94,12 @@ def load(paths, stats):
                         verdict = a["gold_annotations"][k]
                         if verdict is None:
                             continue
-                        entry["users"][user] = {"gold": verdict, "spans": a["gold_spans"][k] or []}
+                        spans = a["gold_spans"][k] or []
+                        if user in join:
+                            before = len(spans)
+                            spans = join_neighbours(spans, t.get("text") or "")
+                            stats["spans joined with a neighbour"] += before - len(spans)
+                        entry["users"][user] = {"gold": verdict, "spans": spans}
     return segments
 
 
@@ -106,6 +115,19 @@ def merge_spans(span_lists):
         else:
             merged.append(dict(s))
     return merged
+
+
+def join_neighbours(spans, text):
+    """Join the spans of one annotator that have only spaces and punctuation between them."""
+    joined = []
+    for s in sorted(spans, key=lambda s: (s["start"], s["end"])):
+        between = text[joined[-1]["end"]:s["start"]] if joined else None
+        if between is not None and all(c.isspace() or unicodedata.category(c).startswith("P") for c in between):
+            end = max(joined[-1]["end"], s["end"])
+            joined[-1] = {"start": joined[-1]["start"], "end": end, "text": text[joined[-1]["start"]:end]}
+        else:
+            joined.append(dict(s))
+    return joined
 
 
 def combine(users, min_harmful):
@@ -170,11 +192,13 @@ def main():
     ap.add_argument("--lan", nargs="+", metavar="LAN",
                     help="target languages of the translations to include, e.g. --lan cs fr (default: all). "
                          "The ASR target is not affected, use --no-asr for it")
+    ap.add_argument("--join-neighbours", nargs="+", metavar="ANNOTATOR", default=[],
+                    help="join the neighbouring spans of these annotators, who marked word by word")
     args = ap.parse_args()
     langs = {l.lower() for l in args.lan} if args.lan else None
 
     stats = Counter()
-    segments = load(args.files, stats)
+    segments = load(args.files, stats, set(args.join_neighbours))
     out = open(args.output, "w", encoding="utf-8") if args.output else sys.stdout
     try:
         for seg in segments.values():

@@ -10,13 +10,15 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 
+WORD_BY_WORD=smelly-poker-086    # this pl annotator marked each word: neighbouring words are joined to one span
+
 make() {  # make <dir> <lang> <annotators needed> <aligned systems> <LLM preselection> <raw annotations...>
     local dir=$1 lan=$2 min=$3 systems=$4 input=$5
     shift 5
     mkdir -p "$dir"
     python3 ../60_annotations/pearmut_to_jsonl.py --pearmut "$@" --input "$input" -o "$tmp/gold.jsonl" 2> "$tmp/log" \
         && python3 ../60_annotations/20_only_confirmed.py "$tmp/gold.jsonl" --no-asr --lan "$lan" \
-            --min-harmful "$min" -o "$dir/confirmed.$lan.jsonl" 2>> "$tmp/log" \
+            --min-harmful "$min" --join-neighbours $WORD_BY_WORD -o "$dir/confirmed.$lan.jsonl" 2>> "$tmp/log" \
         && python3 10_filter_harm.py --confirmed "$dir/confirmed.$lan.jsonl" "$systems" \
             -o "$dir/harm.$lan.jsonl" 2>> "$tmp/log" \
         || { cat "$tmp/log"; exit 1; }
