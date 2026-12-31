@@ -54,6 +54,9 @@ or
                                     300 more random segments from the same requests, for more reliable results:
                                     pearmut add out/random-cs-2.json, save the export as
                                     annotations/random-cs-2.jsonl
+   annotations/random-cs-1.claude-opus.not-blind.jsonl
+                                    the 100 of October judged by Claude in the same way, but it knew which 9 are
+                                    harmful, so it is no evidence of how well Claude finds them
    annotations/random-cs-2.claude-opus.jsonl
                                     the same 300 segments judged by Claude Opus 5.6 in Claude Code, 31 Dec 2026,
                                     from the guidelines, the gold transcript and the translation, without audio.
