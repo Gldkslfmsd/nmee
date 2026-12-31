@@ -31,6 +31,7 @@ Problems of simulstream 1.0.0, worked around in run_doa.py, its code is unchange
 - the published configs have bow_prefix " ", but both tokenizers use "Ġ": nothing would be emitted until the end of the audio
 - the text history is given to the model as undecoded tokens, e.g. "ÄįtvrtletÃŃ" instead of "čtvrtletí"
 - the end token, e.g. <|end|>, is taken as a part of the translation: it crashes when the model generates nothing else ("stack expects a non-empty TensorList"), and it would be in the text at the end of the file
+- one audio frame of Qwen3-Omni is counted as 640 samples, but it is 1230: only a half of the translated audio would be removed from the buffer
 - the audio buffer is cut by samples instead of frames, if audio_subsampling_factor is not in the config: it would only grow up to the maximum
 
 outdated-code/get_simulstream.py

@@ -25,7 +25,7 @@ case "$model" in
     qwen3-omni)
         hf=Qwen/Qwen3-Omni-30B-A3B-Instruct
         torch="torch torchvision"
-        packages="transformers==5.0.0 accelerate qwen-omni-utils audioread soundfile"  # qwen-omni-utils needs audioread, but does not install it
+        packages="transformers==5.1.0 accelerate qwen-omni-utils audioread soundfile"  # 5.0.0 can't load Qwen3-Omni; audioread is needed by qwen-omni-utils, but it does not install it
         module=qwenomni_doa ;;
     *) echo "usage: ./install.sh [phi4|qwen3-omni]" >&2; exit 1 ;;
 esac

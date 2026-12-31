@@ -66,7 +66,7 @@ MODELS = {
         "hf_model_name": "Qwen/Qwen3-Omni-30B-A3B-Instruct",
         "prompt": QWEN_PROMPT,
         "audio_history_max_duration": 90,
-        "audio_subsampling_factor": 640,  # as in simulstream
+        "audio_subsampling_factor": 1230,  # 13 frames per second. simulstream has 640, that's wrong
     },
 }
 
@@ -146,7 +146,7 @@ def model_config(args):
 
     - bow_prefix: the tokenizers of both models mark the beginning of a word by "Ġ", not by a space. With
       the space, no word is ever complete, and nothing is emitted until the end of the audio.
-    - audio_subsampling_factor: it is not in the examples, but without it, simulstream 1.0.0 removes 1
+    - audio_subsampling_factor (samples in one audio frame): it is not in the examples, but without it, simulstream 1.0.0 removes 1
       sample instead of 1 frame of the old audio, so the audio buffer only grows up to its maximum."""
     config = {
         **MODELS[args.model],
