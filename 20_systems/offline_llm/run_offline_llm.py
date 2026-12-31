@@ -78,7 +78,8 @@ MODELS = {
     "qwen3.5-27b": {"hf": "Qwen/Qwen3.5-27B", "system": QWEN_SYSTEM, "user": QWEN_USER,
                     "vllm": NO_IMAGES, "template": {"enable_thinking": False}},
     "hy-mt3-30b": {"hf": "tencent/Hy-MT3-30B-A3B", "user": HY_USER},
-    "hy-mt3-7b": {"hf": "tencent/Hy-MT3-7B", "user": HY_USER},
+    # vLLM has no own code for this model, and the one from transformers fails with CUDA graphs
+    "hy-mt3-7b": {"hf": "tencent/Hy-MT3-7B", "user": HY_USER, "vllm": {"enforce_eager": True}},
 }
 
 

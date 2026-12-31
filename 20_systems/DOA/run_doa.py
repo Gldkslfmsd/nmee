@@ -42,6 +42,8 @@ SAMPLE_RATE = 16000
 # After some errors of the GPU, all the next files fail.
 MAX_FAILED_IN_ROW = 3
 
+END_TOKENS = ["<|end|>", "<|endoftext|>", "<|im_end|>"]  # of Phi-4 and Qwen3-Omni
+
 PROCESSORS = "simulstream.server.speech_processors."
 
 QWEN_PROMPT = (
@@ -165,13 +167,29 @@ def model_config(args):
 
 
 def fix_known_bugs(processor):
-    """The tokens are pieces of bytes, e.g. "ĠÄį" is " č". simulstream only joins them, and gives them to
-    the model as the text translated so far. Here they are decoded."""
+    """- The tokens are pieces of bytes, e.g. "ĠÄį" is " č". simulstream only joins them, and gives them to
+      the model as the text translated so far. Here they are decoded.
+    - The token at the end of the generation (END_TOKENS) is taken as a part of the translation. If the
+      model generates only this one, because there is nothing to translate, simulstream crashes with "stack
+      expects a non-empty TensorList". Here it is an empty translation, and the token is never in the text."""
     decode = processor.processor.tokenizer.convert_tokens_to_string
+    generate = processor._do_generate
 
     def tokens_to_string(tokens):
+        tokens = [t for t in tokens or [] if t not in END_TOKENS]
         return decode(tokens) if tokens else ""
 
+    def do_generate(inputs):
+        tokens, attentions = generate(inputs)
+        if all(t in END_TOKENS for t in tokens):
+            return [], attentions
+        if len(tokens) == len(attentions) - 1:
+            # some end tokens are left out in simulstream, but not their attention, and then the attention
+            # is shifted by one token
+            tokens = tokens + [END_TOKENS[0]]
+        return tokens, attentions
+
+    processor._do_generate = do_generate
     processor.tokens_to_string = tokens_to_string
     processor.build_raw_text_prefix = lambda: tokens_to_string(processor.text_history)
 

@@ -33,6 +33,8 @@ Models (weights in bf16, without the memory for the cache)
 - hy-mt3-30b: tencent/Hy-MT3-30B-A3B, 60 GB
 - hy-mt3-7b: tencent/Hy-MT3-7B, 15 GB
 
+qwen3.5-27b and hy-mt3-30b need a GPU with 80 GB or more, they fail with "CUDA out of memory" on 48 GB. eurollm-9b is OK on 48 GB, hy-mt3-7b should be too.
+
 If Qwen3.5 fails with "max_num_seqs exceeds available Mamba cache blocks", use a smaller --batch-docs.
 
 Stage 30: there is one line for every sentence of the aligned file, so no alignment is needed. Use 30_add_and_align_sentences.py with --align lines.
