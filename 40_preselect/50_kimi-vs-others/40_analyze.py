@@ -28,7 +28,7 @@ d = c.DATASETS[args.dataset]
 is_harmful = (lambda v: "harmful" in v.values()) if args.any else c.harmful
 
 if not d.segments_path.exists():
-    sys.exit(f"no {d.segments_path.name}, run ./20_run.sh first")
+    sys.exit(f"no {d.segments_path.name}, run ./20_run.sh pl first")
 segments = d.segments()
 block_of = {c.audio(r): d.block(r) for r in segments}
 blocks = sorted(set(block_of.values()))
@@ -48,7 +48,7 @@ for name, path in (("GLM", d.glm), ("Kimi again", d.kimi_again)):
               f"the numbers below are not final")
     runs[name] = load(path)
 if "GLM" not in runs:
-    sys.exit("no output of GLM, run ./20_run.sh first")
+    sys.exit("no output of GLM, run ./20_run.sh pl first")
 
 old, new = d.old_verdicts(), d.new_verdicts()
 gold = {u: is_harmful(v) for u, v in {**new, **old}.items()}      # controls: the October verdict counts

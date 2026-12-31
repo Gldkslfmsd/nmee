@@ -32,7 +32,7 @@ if d.new_annotations():
 segments = d.segments()
 left = c.missing(d.glm, segments)
 if left:
-    sys.exit(f"GLM didn't finish {len(left)} segments, run ./20_run.sh first")
+    sys.exit(f"GLM didn't finish {len(left)} segments, run ./20_run.sh pl first")
 
 names = {c.audio(r) for r in segments}
 runs = {name: [r for r in c.read_jsonl(path) if c.audio(r) in names]

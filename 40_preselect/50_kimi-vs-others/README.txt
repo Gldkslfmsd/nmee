@@ -1,15 +1,19 @@
 Kimi vs. other LLMs as the preselection model, on the segments that people annotated in October.
-So far the only other LLM is GLM.
+
+A. pl, lb: segments that Kimi flagged. Precision, GLM vs. Kimi.
+B. cs-random: 100 random en-cs segments. Do the LLMs detect harm better than chance? Any LLM.
+
+## A. pl, lb: GLM vs. Kimi
 
         annotated                                            annotators    GLM
-pl      en-pl, 25 documents (1947 segments)                  2             to be run: ./20_run.sh
+pl      en-pl, 25 documents (1947 segments)                  2             to be run: ./20_run.sh pl
         the most reliable annotations
 lb      lb-en, lb-fr, lb-de: the first 170 minutes of        1             done in October: ../out-lb
         Chamber_14_12_2022b (1405 segments)
 
-1. ./20_run.sh                      only pl: GLM on input.pl.jsonl (only the annotated documents)
+1. ./20_run.sh pl                   only pl: GLM on input.pl.jsonl (only the annotated documents)
                                     out/GLM_pl.jsonl, out/models.log = the model behind the alias
-                                    optional: ./20_run.sh Kimi, to see how much Kimi agrees with itself
+                                    optional: ./20_run.sh pl Kimi, to see how much Kimi agrees with itself
 2. python3 40_analyze.py pl|lb      first results, with the October verdicts
 3. python3 30_make_campaign.py pl|lb
                                     what nobody has judged yet, plus 20 controls:
@@ -35,3 +39,23 @@ has judged what only GLM flagged.
 lb-en     70/92 = 76 %      47/57 = 82 %      47/70 = 67 %
 lb-fr     56/84 = 67 %      35/49 = 71 %      35/56 = 62 %
 lb-de     26/32 = 81 %      17/18 = 94 %      17/26 = 65 %
+
+## B. cs-random: do the LLMs detect harm better than chance?
+
+The segments of 60_annotations/early-experiments/04_annotate-all: chosen at random, all annotated by one person,
+9 of 100 translations are harmful. No LLM preselected them, so they show also what the LLMs miss.
+
+1. ./20_run.sh cs-random            GLM, gpt-oss-120B, DeepSeek, qwen3.8-27b on input.cs-random.jsonl: the whole
+                                    requests of October with these segments (105 requests, 2562 segments)
+                                    other models: ./20_run.sh cs-random <model...>
+2. python3 41_analyze_cs-random.py  recall, precision, false alarms, Fisher's exact test, Holm correction
+
+Kimi and Gemma4 are from the October runs (31 Dec 2026):
+
+          found harm          precision    false alarms    p
+Kimi      4/9 = 44 % (19-73)  4/8 = 50 %   4/90 = 4 %      0.002    better than chance
+Gemma4    2/9 = 22 % (6-55)   2/8 = 25 %   6/91 = 7 %      0.15     not proven
+
+- "Better than chance" is a weak claim: Kimi still misses about half of the harm.
+- 9 harmful translations are too few to compare the models with each other. Kimi found 4 and missed 5, so even a
+  model that finds none, or all, does not differ significantly from Kimi (McNemar p = 0.12 and 0.06).

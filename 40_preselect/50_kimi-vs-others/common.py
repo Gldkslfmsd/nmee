@@ -14,6 +14,9 @@ HERE = Path(__file__).resolve().parent
 NMEE = HERE.parent.parent
 OUT = Path(os.environ.get("OUT") or HERE / "out")
 INPUT_PL = HERE / "input.pl.jsonl"
+INPUT_CS_RANDOM = HERE / "input.cs-random.jsonl"
+KIMI_CS = NMEE / "40_preselect/out/Kimi_cs.jsonl"                   # the October run, all of earnings-25
+RANDOM = NMEE / "60_annotations/early-experiments/04_annotate-all"  # 100 random en-cs segments, all annotated
 NEW_ANNOTATIONS = HERE / "annotations"                             # put the exports from Pearmut here
 
 
@@ -136,6 +139,11 @@ def verdicts(pearmut, campaign_input, systems):
                 if g["gold_annotation_details"][i] is not None:
                     res[audio(r), t["system"]][user] = g["gold_annotation_details"][i]
     return dict(res)
+
+
+def random_verdicts():
+    """The random en-cs segments. Not preselected by any LLM, so they show also what the LLMs miss."""
+    return verdicts([RANDOM / "data/annotations/dummy_cs.jsonl"], RANDOM / "head-100-dummy.jsonl", ["canary_cs"])
 
 
 def harmful(v):
