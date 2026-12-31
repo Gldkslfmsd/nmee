@@ -52,8 +52,9 @@ or
                                     other models: ./20_run.sh cs-random <model...>
    optional: python3 31_make_campaign_cs-random.py
                                     300 more random segments from the same requests, for more reliable results:
-                                    pearmut add out/random-cs-2.json, save the export as
-                                    annotations/random-cs-2.jsonl
+                                    bash 32_run_pearmut.sh   installs Pearmut into pearmut-venv/ and runs the campaign;
+                                    the audio must be in ../../50_to-pearmut/data/assets/earnings-25
+                                    then: cp out/pearmut/data/annotations/random-cs-2.jsonl annotations/
    annotations/random-cs-1.claude-opus.not-blind.jsonl
                                     the 100 of October judged by Claude in the same way, but it knew which 9 are
                                     harmful, so it is no evidence of how well Claude finds them
