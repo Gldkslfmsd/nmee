@@ -77,3 +77,19 @@ Gemma4    2/9 = 22 % (6-55)   2/8 = 25 %   6/91 = 7 %      0.15     not proven
 - "Better than chance" is a weak claim: Kimi still misses about half of the harm.
 - 9 harmful translations are too few to compare the models with each other. Kimi found 4 and missed 5, so even a
   model that finds none, or all, does not differ significantly from Kimi (McNemar p = 0.12 and 0.06).
+
+cs-random: results on 31 Dec 2026, 274 segments (the 100 of October and 174 of random-cs-2: 13 of its 23 pages),
+29 harmful translations. Not all models had finished.
+
+                 found harm       precision
+Kimi             11/29 = 38 %     11/22 = 50 %
+glm-5            11/29 = 38 %     11/22 = 50 %
+gpt-oss-120B     11/29 = 38 %     11/25 = 44 %
+glm-5.4           9/29 = 31 %      9/23 = 39 %
+glm-5.3-flash     8/29 = 28 %      8/18 = 44 %
+Gemma4            6/29 = 21 %      6/18 = 33 %
+Claude Opus 5.6  10/29 = 34 %     10/22 = 45 %     as an annotator, not with the preselection prompt
+
+All are better than chance (p < 0.05 with Holm for the six LLMs), none is proven better or worse than Kimi.
+glm-5 or gpt-oss together: 16/29 = 55 %, precision 16/35 = 46 % (the best pair, chosen on the same data).
+All six LLMs together miss 12 of the 29.
