@@ -9,7 +9,7 @@ The order is random, so the annotation can stop after any page and it is still a
 
 Output: out/random-cs-2.json, out/random-cs-2.audio.txt = the audio clips it needs. Get them with
     rsync -avhL --files-from=out/random-cs-2.audio.txt \\
-        sol2:~/work/uedin/mtm26/nmee/30_segment-align/earnings25/audio/ ../../50_to-pearmut/data/assets/earnings-25/
+        sol2:work/uedin/mtm26/nmee/30_segment-align/earnings25/audio/ ../../50_to-pearmut/data/assets/earnings-25/
 Save the export from Pearmut as annotations/random-cs-2.jsonl, then run
 41_analyze_cs-random.py, it takes both rounds together.
 """
