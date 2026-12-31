@@ -11,8 +11,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
 status=0
 for latency in high low; do
-    for model in phi4 qwen3-omni; do
-        MODEL=$model ./run_earnings.sh {cs,fr,pl}-$latency || status=1
-    done
+    model=qwen3-omni
+    MODEL=$model ./run_earnings.sh {cs,fr,pl}-$latency || status=1
+
+    model=phi4
+    MODEL=$model ./run_earnings.sh fr-$latency || status=1
 done
 exit $status
