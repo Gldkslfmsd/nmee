@@ -7,7 +7,10 @@ The segments are drawn from input.cs-random.jsonl, because all the models proces
 the first round: only the translation, the gold transcript and the audio, nothing about what the LLMs flagged.
 The order is random, so the annotation can stop after any page and it is still a random sample.
 
-Output: out/random-cs-2.json. Save the export from Pearmut as annotations/random-cs-2.jsonl, then run
+Output: out/random-cs-2.json, out/random-cs-2.audio.txt = the audio clips it needs. Get them with
+    rsync -avhL --files-from=out/random-cs-2.audio.txt \\
+        sol2:~/work/uedin/mtm26/nmee/30_segment-align/earnings25/audio/ ../../50_to-pearmut/data/assets/earnings-25/
+Save the export from Pearmut as annotations/random-cs-2.jsonl, then run
 41_analyze_cs-random.py, it takes both rounds together.
 """
 import argparse
@@ -58,5 +61,7 @@ if page:
     pages.append(page)
 data["data"] = [pages]
 campaign.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+(c.OUT / f"{c.RANDOM2}.audio.txt").write_text(
+    "".join(f"{records[a]['document']}/{a}\n" for a in sample), encoding="utf-8")     # for rsync --files-from
 minutes = sum(records[a]["end"] - records[a]["beg"] for a in sample) / 60
 print(f"{len(sample)} segments in random order, {len(pages)} pages, {minutes:.0f} min of audio -> {campaign}")
