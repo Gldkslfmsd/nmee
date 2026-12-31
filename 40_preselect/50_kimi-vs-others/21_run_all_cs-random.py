@@ -3,9 +3,10 @@
 
     qsubmit "./21_run_all_cs-random.py" --jobname cs-random
     ./21_run_all_cs-random.py --list        only show which models would run
+    ./21_run_all_cs-random.py --skip glm-5  leave out also these models
 
-1. asks the API for its models; leaves out those that are not for text (embeddings, speech, ...), other names of
-   the same model, and Kimi and Gemma4, which have results from October (--again: run them, too)
+1. asks the API for its models; leaves out those that are not for text (embeddings, speech, ...), labels of other
+   models (LABELS below), and Kimi K3 and Gemma4, which have results from October (--again: run them, too)
 2. tries every model on a few requests, so that a broken one doesn't block the rest
 3. runs the working models with 20_run.sh, one after another, 4 parallel requests (the limit of the API)
 4. runs 41_analyze_cs-random.py, the table is also in out/cs-random.txt
@@ -29,7 +30,11 @@ import llm_backend
 PARALLEL = "4"
 NOT_TEXT = re.compile(r"embed|rerank|whisper|tts|speech|audio|transcri|image|diffusion|flux|guard|moderation|ocr"
                       r"|\bbge\b|\be5\b", re.I)
-OCTOBER = ["Kimi", "Gemma4"]
+# Convenience labels of the API for its other models. The API doesn't tell which model is behind them: it returns
+# the label. Guessed from the names, 31 Dec 2026.
+LABELS = {"agentic", "auto-llm", "auto-llm-heuristic", "coder", "deepseek", "deepseek-thinking", "ergo", "glm", "kimi",
+          "mini", "nrp", "thinker"}
+OCTOBER = {"kimi-k3", "gemma4"}
 BASE = (os.environ.get("LLM_API_BASE") or llm_backend.EINFRA_URL).rstrip("/")
 LOW = {"reasoning_effort": "low"}       # as for Kimi and GLM: else the reasoning can use up the whole answer
 
@@ -82,7 +87,8 @@ def trial(name, env):
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--list", action="store_true", help="only show the models")
-ap.add_argument("--again", action="store_true", help="run also Kimi and Gemma4 again")
+ap.add_argument("--again", action="store_true", help="run also Kimi K3 and Gemma4 again")
+ap.add_argument("--skip", nargs="+", default=[], metavar="MODEL", help="leave out also these models")
 args = ap.parse_args()
 
 if not os.environ.get("E_INFRA_API_TOKEN"):
@@ -96,15 +102,21 @@ try:
 except (OSError, ValueError, LookupError, TypeError) as e:
     sys.exit(f"can't get the list of models from {BASE}/models: {e}")
 
-# The short names of llm_backend.py first, so that they are kept rather than other names of the same model
 short = {alias: name for name, (alias, _) in llm_backend.EINFRA_MODELS.items()}
-order = [a for n in OCTOBER for a, s in short.items() if s == n]
-order += [a for a in short if a not in order]
 chosen, skipped, seen = [], [], {}
-for model in [m for m in order if m in offered] + [m for m in offered if m not in short]:
+for model in offered:
     name = short.get(model, model)
     if NOT_TEXT.search(model):
         skipped.append((name, "not a text model"))
+        continue
+    if model in LABELS:
+        skipped.append((model, "a label of another model"))
+        continue
+    if model in OCTOBER and not args.again:
+        skipped.append((name, "has results from October"))
+        continue
+    if {model, name} & set(args.skip):
+        skipped.append((name, "--skip"))
         continue
     extras = [llm_backend.EINFRA_MODELS[name][1]] if model in short else [LOW, {}]
     served, extra = probe(model, extras)
@@ -114,10 +126,7 @@ for model in [m for m in order if m in offered] + [m for m in offered if m not i
         skipped.append((name, f"the same model as {seen[served]}"))
     else:
         seen[served] = name
-        if name in OCTOBER and not args.again:
-            skipped.append((name, "has results from October"))
-        else:
-            chosen.append((name, served, {} if model in short else extra))
+        chosen.append((name, served, {} if model in short else extra))
 
 
 def summary():

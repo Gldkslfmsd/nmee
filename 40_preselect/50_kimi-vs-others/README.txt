@@ -47,7 +47,7 @@ The segments of 60_annotations/early-experiments/04_annotate-all: chosen at rand
 
    ./21_run_all_cs-random.py        all steps at once, for all models that the API offers (--list: show them)
 or
-1. ./20_run.sh cs-random            GLM, gpt-oss-120B, DeepSeek, qwen3.8-27b on input.cs-random.jsonl: the whole
+1. ./20_run.sh cs-random            GLM and gpt-oss-120B on input.cs-random.jsonl: the whole
                                     requests of October with these segments (105 requests, 2562 segments)
                                     other models: ./20_run.sh cs-random <model...>
 2. python3 41_analyze_cs-random.py  recall, precision, false alarms, Fisher's exact test, Holm correction

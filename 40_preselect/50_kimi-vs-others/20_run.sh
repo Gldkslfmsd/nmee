@@ -3,7 +3,7 @@
 #
 #   export E_INFRA_API_TOKEN=...         (or keep the key in ../einfra_key.txt)
 #   ./20_run.sh pl                       the annotated Polish documents, GLM
-#   ./20_run.sh cs-random                the random en-cs segments: GLM, gpt-oss-120B, DeepSeek, qwen3.8-27b
+#   ./20_run.sh cs-random                the random en-cs segments: GLM, gpt-oss-120B
 #   ./20_run.sh pl Kimi                  other models: Kimi again, to see how much Kimi agrees with itself
 #   BATCH=8 ./20_run.sh ...              8 parallel requests, the default is 4
 #
@@ -20,7 +20,7 @@ MODELS=("$@")
 case $DATASET in
 pl)        INPUT=input.pl.jsonl        MT=canary_pl MAKE=10_make_input.py           DEFAULT=(GLM) ;;
 cs-random) INPUT=input.cs-random.jsonl MT=canary_cs MAKE=11_make_input_cs-random.py
-           DEFAULT=(GLM gpt-oss-120B DeepSeek qwen3.8-27b) ;;
+           DEFAULT=(GLM gpt-oss-120B) ;;
 *)         sed -n '2,/^cd /{/^#/p}' "$0"; exit 1 ;;
 esac
 [ ${#MODELS[@]} = 0 ] && MODELS=("${DEFAULT[@]}")
