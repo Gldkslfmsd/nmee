@@ -1,5 +1,6 @@
 #!/bin/bash
 # Run the preselection on the annotated Polish documents, with the settings of the October Kimi run.
+# Not needed for lb: GLM processed it already in October (../out-lb).
 #
 #   export E_INFRA_API_TOKEN=...      (or keep the key in ../einfra_key.txt)
 #   ./20_run.sh                       only GLM, 4 parallel requests
