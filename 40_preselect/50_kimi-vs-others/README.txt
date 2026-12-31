@@ -1,4 +1,5 @@
-GLM vs. Kimi as the preselection model, on the segments that people annotated in October
+Kimi vs. other LLMs as the preselection model, on the segments that people annotated in October.
+So far the only other LLM is GLM.
 
         annotated                                            annotators    GLM
 pl      en-pl, 25 documents (1947 segments)                  2             to be run: ./20_run.sh

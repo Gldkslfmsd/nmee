@@ -10,7 +10,7 @@ Input: the aligned segments from 30_segment-align. Output: jsonl, see the format
 41_run.sh                   how the annotated data were created: the exact commands of the October runs
 45_analyze_agreement.py     agreement of several runs: kappa, confusion matrices
 46_sanity_check.py          flags that are wrong by construction, no human annotation needed
-50_glm-vs-kimi/             is GLM as good as Kimi? On the annotated en-pl and lb segments, see README.txt there
+50_kimi-vs-others/          is another LLM (now GLM) as good as Kimi? On the annotated en-pl and lb segments, see README.txt there
 
 harm_llm.py                 choosing the systems, grouping of segments, parsing of the answers
 prompts.py                  the prompts and the answer schema
