@@ -83,13 +83,18 @@ cs-random: results on 31 Dec 2026, 274 segments (the 100 of October and 174 of r
 
                  found harm       precision
 Kimi             11/29 = 38 %     11/22 = 50 %
-glm-5            11/29 = 38 %     11/22 = 50 %
+kimi-k3.1-pro    13/29 = 45 %     13/26 = 50 %
+glm-5            11/29 = 38 %     11/23 = 48 %
 gpt-oss-120B     11/29 = 38 %     11/25 = 44 %
 glm-5.4           9/29 = 31 %      9/23 = 39 %
 glm-5.3-flash     8/29 = 28 %      8/18 = 44 %
 Gemma4            6/29 = 21 %      6/18 = 33 %
 Claude Opus 5.6  10/29 = 34 %     10/22 = 45 %     as an annotator, not with the preselection prompt
 
-All are better than chance (p < 0.05 with Holm for the six LLMs), none is proven better or worse than Kimi.
-glm-5 or gpt-oss together: 16/29 = 55 %, precision 16/35 = 46 % (the best pair, chosen on the same data).
-All six LLMs together miss 12 of the 29.
+All are better than chance (p < 0.05 with Holm for the seven LLMs), none is proven better or worse than Kimi.
+glm-5 or kimi-k3.1-pro together: 16/29 = 55 %, precision 16/32 = 50 % (the best pair, chosen on the same data).
+All seven LLMs together miss 11 of the 29.
+
+Agreement of Kimi of October (alias "kimi", probably Kimi K3) with kimi-k3.1-pro, segment flagged or not, 2544
+segments of 81 documents: canary_cs kappa 0.72 (0.66-0.77), canary_asr 0.81 (0.74-0.88). Two models, so it
+isn't the consistency of Kimi with itself.
