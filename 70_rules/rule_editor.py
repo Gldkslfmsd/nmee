@@ -268,6 +268,21 @@ class Store:
         return rec
 
 
+def put_verified(store, item, before, rules, contrastive, results, model, confirmed):
+    """Save the verdicts of a verification. before: the saved record when it started. If the annotator saved something
+    meanwhile, that is newer than what the verification got: keep it, and add only the verdicts that still hold."""
+    now = store.records.get(item["key"])
+    if now is before:
+        return store.put(item, rules, contrastive, results, model, confirmed=confirmed)
+    if now["rules"] != rules:
+        return now    # other rules: no verdict holds (the answers are in the cache)
+    current = normalize_contrastive(now.get("contrastive"), item)
+    by_text = {c["text"]: results.get(c["label"]) for c in contrastive}
+    res = {s: v for s, v in results.items() if s == item["ref_system"] or s in item["others"]}
+    res.update({c["label"]: by_text[c["text"]] for c in current if by_text.get(c["text"])})
+    return store.put(item, rules, current, res, model)
+
+
 def startup_verify(items, store, verifier, use_cache=True):
     """Verify the rules of every span (saved, or prefilled from --rules) against all its targets
     before the server starts, in one batch; answers in the cache are not asked again.
@@ -510,10 +525,15 @@ let items=[],cur=0,item=null,dirty=false,contr=[],conf={};  // conf: the annotat
 // edits counts the edits, so that a save that was sent before newer edits does not clear 'dirty';
 // seq/applied make sure that an older response never overwrites a newer one.
 let edits=0,timer=null,seq=0,applied=0;
+// live: the verdicts of the running verification (like a saved record, but partial); the table shows them until it ends.
+// Edits during a verification are autosaved after it.
+let live=null;
+const shown=()=>live||item.record;
 const AUTOSAVE_MS=1500;
 function touch(){dirty=true;edits++;clearTimeout(timer);timer=setTimeout(autosave,AUTOSAVE_MS)}
 function stopAutosave(){clearTimeout(timer);timer=null}
-async function autosave(){stopAutosave();if(!dirty||!item)return;const at=edits,s=++seq,i=cur;
+async function autosave(){stopAutosave();if(!dirty||!item)return;if(live){timer=setTimeout(autosave,AUTOSAVE_MS);return}
+ const at=edits,s=++seq,i=cur;
  try{const r=await api('api/save',{i,rules:rulesNow(),contrastive:contr,confirmed:conf});
   if(i!==cur||s<applied)return;applied=s;
   items[cur].status=r.status;item.record=r.record;renderList();renderStatus();   // no re-render: keep the cursor where it is
@@ -527,7 +547,7 @@ function renderStatus(){const st=items[cur].status,ph=st=='pending'?'pending':st
   if(e.dataset.s=='finished')e.textContent=ph=='finished'&&st!='finished'?'finished: '+st:'finished'});
  document.querySelectorAll('button.dec').forEach(b=>b.classList.toggle('on',b.dataset.d==st))}
 function applyResp(r,s){if(s!=null){if(s<applied)return;applied=s}contr=r.record.contrastive.map(c=>({...c}));conf={...(r.record.confirmed||{})};items[cur].status=r.status;item.record=r.record;
- renderRes(r.record);renderList();renderStatus()}
+ renderRes(shown());renderList();renderStatus()}
 async function decide(d){const st=items[cur].status,nd=st==d?null:d;showErr('');stopAutosave();const s=++seq;
  try{const r=await api('api/decide',{i:cur,rules:rulesNow(),contrastive:contr,decision:nd,confirmed:conf});dirty=false;applyResp(r,s);
   $('msg').textContent=nd?'marked as '+nd:'unticked: in progress';
@@ -565,8 +585,8 @@ function hl(text,s,e,others){ // highlight current span [s,e) and other confirme
  for(const [a,b,c] of marks){if(a<p)continue;out+=esc(text.slice(p,a))+`<mark class="${c}">${esc(text.slice(a,b))||'∅'}</mark>`;p=b}
  return out+esc(text.slice(p))}
 async function go(i){if(i<0||i>=items.length)return;
- if(dirty){await autosave();if(dirty&&!confirm('Your changes could not be saved (see the error). Leave anyway?'))return}
- cur=i;item=await api('api/item?i='+i);dirty=false;location.hash=i;
+ if(dirty){live=null;await autosave();if(dirty&&!confirm('Your changes could not be saved (see the error). Leave anyway?'))return}
+ live=null;cur=i;item=await api('api/item?i='+i);dirty=false;location.hash=i;
  {const g=GROUP[i],n=g.length,k=g.indexOf(i)+1;
   $('title').innerHTML=esc(item.seg+' · '+item.ref_system+' · ')+(n>1?`<span class="multi">span ${k} / ${n}</span>`:'span 1 / 1')}$('pos').textContent=`${i+1} / ${items.length}`;
  $('src').textContent=item.source;
@@ -604,7 +624,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button.cf');if(!
  const v=b.dataset.v;
  if(b.dataset.j!=null){const c=contr[+b.dataset.j];c.confirmed=c.confirmed===v?null:v}
  else{const s=b.dataset.s;if(conf[s]===v)delete conf[s];else conf[s]=v}
- touch();renderRes(item.record)});
+ touch();renderRes(shown())});
 function nRules(){return rulesNow().length||(item.record&&item.record.rules?item.record.rules.length:0)}
 function renderRes(rec){ // table: system | target | one tick per rule; human contrastive rows at the bottom
  const sys=[item.ref_system,...Object.keys(item.others)],n=nRules();
@@ -628,8 +648,8 @@ function renderRes(rec){ // table: system | target | one tick per rule; human co
 function grow(el){el.style.height='auto';el.style.height=(el.scrollHeight+2)+'px'}
 function freeLabel(){const used=new Set([item.ref_system,...Object.keys(item.others),...contr.map(c=>c.label)]);
  let k=1;while(used.has('contrastive '+k))k++;return 'contrastive '+k}
-function addContr(){contr.push({label:freeLabel(),text:''});touch();renderRes(item.record);const a=document.querySelectorAll('.ct');a[a.length-1].focus()}
-function delContr(j){if(contr[j].text.trim()&&!confirm('Remove '+contr[j].label+'?'))return;contr.splice(j,1);touch();renderRes(item.record)}
+function addContr(){contr.push({label:freeLabel(),text:''});touch();renderRes(shown());const a=document.querySelectorAll('.ct');a[a.length-1].focus()}
+function delContr(j){if(contr[j].text.trim()&&!confirm('Remove '+contr[j].label+'?'))return;contr.splice(j,1);touch();renderRes(shown())}
 document.addEventListener('input',e=>{const el=e.target,j=+el.dataset.j;
  if(el.classList.contains('cl')){contr[j].label=el.value;touch();return}   // renaming keeps the verdicts
  if(!el.classList.contains('ct'))return;
@@ -640,8 +660,8 @@ async function save(){showErr('');stopAutosave();const s=++seq;try{const r=await
 // Verify: the server streams one line per verdict as soon as it is known (cached ones at once,
 // the others as the AI judge answers); the ticks are filled in as they come, then the saved record.
 let renderPending=false;
-function renderSoon(rec){if(renderPending)return;renderPending=true;
- requestAnimationFrame(()=>{renderPending=false;if(item)renderRes(rec)})}
+function renderSoon(){if(renderPending)return;renderPending=true;
+ requestAnimationFrame(()=>{renderPending=false;if(item)renderRes(shown())})}
 async function verifyStream(body,onVerdict){
  let resp;try{resp=await fetch('api/verify_stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}
  catch(e){throw new Error('The editor server is not reachable ('+e.message+'). Is rule_editor.py still running?')}
@@ -659,17 +679,20 @@ async function verify(){const rules=rulesNow();if(!rules.length){$('msg').textCo
  const part={partial:true,rules:[...rules],contrastive:contr.map(c=>({label:c.label,text:c.text})),results:{}};
  tg.forEach(t=>part.results[t]=Array(rules.length).fill(null));
  let got=0;$('msg').textContent=`verifying ${rules.length} rule(s) × ${tg.length} translations… 0 / ${total}`;renderRes(part);
- stopAutosave();const s=++seq;
+ stopAutosave();live=part;const s=++seq,at=edits;
  try{const r=await verifyStream({i:cur,rules,contrastive:contr,no_cache:$('nocache').checked,thinking:thinkingNow(),confirmed:conf},o=>{
    if(i!==cur||!part.results[o.target])return;
    if(!part.results[o.target][o.rule])got++;part.results[o.target][o.rule]=o.verdict;
-   $('msg').textContent=`verifying ${rules.length} rule(s) × ${tg.length} translations… ${got} / ${total}`;renderSoon(part)});
+   $('msg').textContent=`verifying ${rules.length} rule(s) × ${tg.length} translations… ${got} / ${total}`;renderSoon()});
   if(i!==cur){$('vbtn').disabled=false;return}   // moved to another span meanwhile: it is saved; nothing to show here
-  dirty=false;applyResp(r,s);
+  if(live===part)live=null;
+  if(edits===at){dirty=false;applyResp(r,s)}
+  else{   // edited meanwhile: take only the verdicts, keep what is on the page, and save it
+   item.record=r.record;items[cur].status=r.status;renderRes(item.record);renderList();renderStatus();autosave()}
   const st=r.stats||{};$('msg').textContent=`verified and saved (${((Date.now()-t0)/1000).toFixed(1)} s; ${st.cached||0} from cache, ${st.asked||0} asked)`+(r.errors&&r.errors.length?', with errors':'');
-  showErr([...(r.errors||[]),r.notice].filter(Boolean).join('\n\n'))}catch(e){$('msg').textContent='verification failed';showErr(e.message);if(i===cur&&item)renderRes(item.record)}
+  showErr([...(r.errors||[]),r.notice].filter(Boolean).join('\n\n'))}catch(e){if(live===part)live=null;$('msg').textContent='verification failed';showErr(e.message);if(i===cur&&item)renderRes(shown())}
  $('vbtn').disabled=false}
-$('rules').addEventListener('input',()=>{touch();if(item)renderRes(item.record)});$('flt').addEventListener('input',renderList);
+$('rules').addEventListener('input',()=>{touch();if(item)renderRes(shown())});$('flt').addEventListener('input',renderList);
 $('think').addEventListener('change',()=>{thinkTouched=true});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='Enter'){e.preventDefault();verify()}
  if((e.ctrlKey||e.metaKey)&&e.key=='s'){e.preventDefault();save()}  // save at once (and no browser "save page" dialog)
@@ -808,7 +831,7 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                 self.wfile.flush()
 
             try:
-                t0 = time.time()
+                t0, before = time.time(), store.records.get(it["key"])
                 thinking = body.get("thinking") or DEFAULT
                 if thinking is not DEFAULT and thinking not in THINKING_LEVELS:
                     raise ValueError(f"unknown thinking level {thinking!r}")
@@ -818,7 +841,7 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                         on_verdict=lambda s, k, v: emit({"type": "verdict", "target": s, "rule": k, "verdict": v}))
                 except VerifyError as e:
                     return emit({"type": "error", "error": str(e)})
-                rec = store.put(it, rules, contrastive, results, verifier.label(thinking), confirmed=confirmed)
+                rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(thinking), confirmed)
                 print(f"{it['key']}: {len(rules)} rule(s) verified in {time.time() - t0:.1f}s "
                       f"({stats['cached']} cached, {stats['asked']} asked)", file=sys.stderr)
                 emit({"type": "done", "record": rec, "status": status(rec), "errors": errors,
@@ -856,7 +879,7 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                 elif self.path == "/api/verify_stream":
                     return self._verify_stream(it, rules, contrastive, confirmed, old, body)
                 elif self.path == "/api/verify":
-                    t0 = time.time()
+                    t0, before = time.time(), store.records.get(it["key"])
                     # the "reasoning" tickbox: low or no; absent/null = the --enable-thinking default
                     thinking = body.get("thinking") or DEFAULT
                     if thinking is not DEFAULT and thinking not in THINKING_LEVELS:
@@ -867,7 +890,7 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                                                              thinking=thinking)
                     except VerifyError as e:
                         return self._json({"error": str(e)}, 502)
-                    rec = store.put(it, rules, contrastive, results, verifier.label(thinking), confirmed=confirmed)
+                    rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(thinking), confirmed)
                     print(f"{it['key']}: {len(rules)} rule(s) verified in {time.time() - t0:.1f}s "
                           f"({stats['cached']} cached, {stats['asked']} asked)", file=sys.stderr)
                     return self._json({"record": rec, "status": status(rec), "errors": errors, "stats": stats,
