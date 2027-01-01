@@ -36,7 +36,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 import llm_backend
 import rule_editor
 from llm_verifier import THINKING_LEVELS, Verifier, load_systems
-import quick_backend
 from worker_backend import Refused, WorkerBackend, Workers
 
 HERE = Path(__file__).resolve().parent
@@ -513,9 +512,8 @@ def make_verifier(args, data):
     if not os.environ.get(var):
         os.environ[var] = (HERE / keyfile).read_text().strip()
     cfg = llm_backend.BackendConfig(backend=backend, model=args.model or model, api_base=url, api_key_env=var,
-                                    batch_size=args.parallel)
-    verifier = Verifier(cfg, cache_path=cache, thinking=args.thinking,
-                        backend_module=quick_backend)
+                                    batch_size=args.parallel, first_timeout=5, timeout=60, max_wait=3, retries=2)
+    verifier = Verifier(cfg, cache_path=cache, thinking=args.thinking)
     check_model(verifier, args.llm)
     return verifier, None
 

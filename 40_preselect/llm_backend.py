@@ -17,6 +17,7 @@ per chat: generate() returns them all at once, generate_iter() yields them in in
 they are available. A response of None means the request failed (API backends only).
 Add a new backend by subclassing Backend and registering it in BACKENDS.
 """
+import http.client
 import json
 import os
 import random
@@ -47,6 +48,9 @@ class BackendConfig:
     api_base: str = None
     api_key_env: str = "E_INFRA_API_TOKEN,CESNET_API_KEY,LLM_API_KEY"
     timeout: float = 120.0
+    # if somebody waits for the answer: seconds for the first try, twice as much for every next one, up to timeout.
+    # These tries don't count in retries. 8x longer if reasoning isn't switched off. None = always timeout
+    first_timeout: float = None
     retries: int = 3
     rate_limit_retries: int = 30    # extra retries on 429 / 503, with backoff, not counted in retries
     max_wait: float = 120.0         # longest wait between two attempts after a 429 / 503
@@ -88,7 +92,12 @@ def add_arguments(parser):
     g.add_argument("--api-key-env", default=BackendConfig.api_key_env,
                    help=f"environment variable(s) with the API key, first non-empty wins "
                         f"(default: {BackendConfig.api_key_env})")
-    g.add_argument("--timeout", type=float, default=BackendConfig.timeout)
+    g.add_argument("--timeout", type=float, default=BackendConfig.timeout,
+                   help="API: seconds to wait for an answer (default: %(default)s)")
+    g.add_argument("--first-timeout", type=float, default=BackendConfig.first_timeout,
+                   help="API: ask again already after so many seconds without an answer, then after twice as "
+                        "many, and so on up to --timeout (8x longer with reasoning); for interactive use, "
+                        "e.g. 5 (default: off)")
     g.add_argument("--retries", type=int, default=BackendConfig.retries)
     g.add_argument("--rate-limit-retries", type=int, default=BackendConfig.rate_limit_retries,
                    help="API: how many times to wait and retry a request rejected with 429 Too Many "
@@ -245,14 +254,20 @@ class APIBackend(Backend):
         last = None
         attempt = 0   # failed attempts, without the rate-limited ones
         limited = 0   # 429 / 503 answers of this request
+        timeout = self._first_timeout()
         while attempt < self.cfg.retries:
             try:
                 req = urllib.request.Request(self.url, data=data, headers=headers)
-                with urllib.request.urlopen(req, timeout=self.cfg.timeout) as resp:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
                     payload = json.loads(resp.read().decode("utf-8"))
                 return payload["choices"][0]["message"]["content"]
-            except (urllib.error.URLError, KeyError, ValueError, TimeoutError) as e:
+            except (OSError, http.client.HTTPException, KeyError, ValueError) as e:
+                # OSError: also URLError, timeouts and a connection closed by the server
                 last = e
+                if timeout < self.cfg.timeout and isinstance(getattr(e, "reason", e), TimeoutError):
+                    print(f"note: no answer in {timeout:.0f} s, asking again", file=sys.stderr, flush=True)
+                    timeout = min(self.cfg.timeout, 2 * timeout)
+                    continue  # does not use up --retries
                 code = e.code if isinstance(e, urllib.error.HTTPError) else None
                 if code in (429, 503) and limited < self.cfg.rate_limit_retries:
                     limited += 1
@@ -279,6 +294,12 @@ class APIBackend(Backend):
                         f"(now {self.cfg.batch_size} parallel requests)")
         print(f"WARNING: request failed: {last}{hint}", file=sys.stderr)
         return None
+
+    def _first_timeout(self):
+        if not self.cfg.first_timeout:
+            return self.cfg.timeout
+        no_reasoning = self.extra.get("chat_template_kwargs", {}).get("enable_thinking") is False
+        return min(self.cfg.timeout, self.cfg.first_timeout * (1 if no_reasoning else 8))
 
     _lock = threading.Lock()
     _limited_total = 0
