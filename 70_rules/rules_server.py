@@ -36,7 +36,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 import llm_backend
 import rule_editor
 from llm_verifier import THINKING_LEVELS, Verifier, load_systems
-from worker_backend import Refused, WorkerBackend, Workers
 
 HERE = Path(__file__).resolve().parent
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,60}")
@@ -48,7 +47,6 @@ SERVERS = {   # name: (backend, URL, variable with the key, file with the key, d
              "LLM3.unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q8_K_XL"),
     "einfra": ("einfra", None, "E_INFRA_API_TOKEN", "einfra_key.txt", "gemma4"),
 }
-WORKER_MODEL = "google/gemma-4-31B-it"    # --llm worker: our own LLM, see llm-worker/README.txt
 
 
 class Problem(Exception):
@@ -83,9 +81,6 @@ class Data:
         with self.locked():
             if not (self.root / "tokens.json").exists():
                 write_json(self.root / "tokens.json", {"token_main": secrets.token_urlsafe(12), "users": {}})
-            tokens = self.tokens()
-            if "token_worker" not in tokens:
-                write_json(self.root / "tokens.json", {**tokens, "token_worker": secrets.token_urlsafe(24)})
 
     def locked(self):
         """Also "add" in another process can change the files while the server runs."""
@@ -247,21 +242,9 @@ async function copy(b){const u=new URL(b.dataset.u,location.href).href;
 """
 
 
-def dashboard_page(data, model, workers=None):
+def dashboard_page(data, model):
     tokens = data.tokens()["users"]
     out = [f'<h1>Dashboard</h1><div class="mute">verification rules · AI judge: {E(model)}</div><p id="error" role="alert"></p>{KEY}']
-    if workers:
-        ws, queue = workers.overview()
-        out.append(f'<section><h2>LLM workers</h2><div class="small mute">{sum(w["parallel"] for w in ws)} parallel '
-                   f'requests, {queue} waiting</div>')
-        if ws:
-            out.append('<div class="scroll"><table><tr><th>Worker<th>Parallel<th>Running<th>Answered<th>Last contact</tr>')
-            out += [f'<tr><td><b>{E(w["name"])}</b><td class="n">{w["parallel"]}<td class="n">{w["running"]}'
-                    f'<td class="n">{w["done"]}<td class="n">{w["seen"]:.0f} s ago</tr>' for w in ws]
-            out.append("</table></div>")
-        else:
-            out.append('<p class="no">No worker is connected, so the rules can\'t be verified.</p>')
-        out.append("</section>")
     for c in data.campaigns():
         items, users = data.load_items(c), data.users(c)
         out.append(f'<section><div class="row"><h2>{E(c)}</h2><span class="mute">{len(items)} items</span>'
@@ -361,7 +344,7 @@ def browse_page(data, campaign, selected):
 
 # ---------------------------------------------------------------------------- web
 
-def make_handler(data, verifier, instructions, workers=None):
+def make_handler(data, verifier, instructions):
     editors, lock = {}, threading.Lock()
 
     def editor(campaign, user):
@@ -397,8 +380,6 @@ def make_handler(data, verifier, instructions, workers=None):
                 u = urlparse(self.path)
                 parts = [unquote(x) for x in u.path.split("/")[1:]]
                 tokens = data.tokens()
-                if parts[0] == "worker" and len(parts) == 2 and post:
-                    return self.worker(parts[1], tokens["token_worker"])
                 if len(parts) < 3:
                     return self.not_found()
                 if parts[0] == "dashboard" and same(parts[1], tokens["token_main"]):
@@ -415,25 +396,6 @@ def make_handler(data, verifier, instructions, workers=None):
                 import traceback
                 traceback.print_exc()
                 self.send(500, f"{type(e).__name__}: {e}", "text/plain")
-
-        def worker(self, action, key):
-            """A request of an LLM worker, see worker_backend.py"""
-            code, out = 200, None
-            length = int(self.headers.get("Content-Length", 0))
-            if not same(self.headers.get("Authorization", ""), f"Bearer {key}"):
-                code, out = 401, "wrong worker key"
-            elif workers is None:
-                code, out = 409, "this server doesn't use workers, run it with --llm worker"
-            elif length > 10 * 1024 * 1024:
-                code, out = 413, "too long"
-            if out:
-                self.rfile.read(min(length, 1024 * 1024))
-                return self.send(code, out, "text/plain")
-            try:
-                out = workers.handle(action, json.loads(self.rfile.read(length)))
-            except Refused as e:
-                return self.send(e.code, str(e), "text/plain")
-            self.send(200, json.dumps(out, ensure_ascii=False), "application/json")
 
         def dashboard(self, parts, query, post):
             if post:
@@ -458,7 +420,7 @@ def make_handler(data, verifier, instructions, workers=None):
                     return self.not_found()
                 return self.send(200, "ok", "text/plain")
             if parts == [""]:
-                return self.send(200, dashboard_page(data, verifier.label(), workers))
+                return self.send(200, dashboard_page(data, verifier.label()))
             if len(parts) == 2 and parts[0] == "browse" and parts[1] in data.campaigns():
                 return self.send(200, browse_page(data, parts[1], query.get("user_id", [""])[0]))
             if len(parts) == 3 and parts[0] == "download" and parts[1] in data.campaigns():
@@ -501,21 +463,15 @@ def same(a, b):
 
 def make_verifier(args, data):
     if args.llm == "dummy":
-        return Verifier(llm_backend.BackendConfig(backend="dummy")), None
-    cache = str(data.root / "llm-cache.jsonl")
-    if args.llm == "worker":
-        cfg = llm_backend.BackendConfig(backend="worker", model=args.model or WORKER_MODEL)
-        workers = Workers(cfg.model)
-        return Verifier(cfg, cache_path=cache, thinking=args.thinking,
-                        backend_module=WorkerBackend(workers, cfg)), workers
+        return Verifier(llm_backend.BackendConfig(backend="dummy"))
     backend, url, var, keyfile, model = SERVERS[args.llm]
     if not os.environ.get(var):
         os.environ[var] = (HERE / keyfile).read_text().strip()
     cfg = llm_backend.BackendConfig(backend=backend, model=args.model or model, api_base=url, api_key_env=var,
                                     batch_size=args.parallel, first_timeout=5, timeout=60, max_wait=3, retries=2)
-    verifier = Verifier(cfg, cache_path=cache, thinking=args.thinking)
+    verifier = Verifier(cfg, cache_path=str(data.root / "llm-cache.jsonl"), thinking=args.thinking)
     check_model(verifier, args.llm)
-    return verifier, None
+    return verifier
 
 
 def check_model(verifier, server):
@@ -545,13 +501,11 @@ def main():
     r.add_argument("--host", default="127.0.0.1", help="0.0.0.0 = reachable from the network (default: %(default)s)")
     r.add_argument("--port", type=int, default=9050)
     r.add_argument("--url", help="public URL of the server, for the printed links")
-    r.add_argument("--llm", choices=[*SERVERS, "worker", "dummy"], default="einfra",
-                   help="server of the AI judge; worker = our own, see llm-worker/; dummy = no LLM (default: %(default)s)")
-    r.add_argument("--model", help="default: " + ", ".join(f"{v[4]} at {k}" for k, v in SERVERS.items())
-                   + f", {WORKER_MODEL} for workers")
+    r.add_argument("--llm", choices=[*SERVERS, "dummy"], default="einfra",
+                   help="server of the AI judge; dummy = no LLM (default: %(default)s)")
+    r.add_argument("--model", help="default: " + ", ".join(f"{v[4]} at {k}" for k, v in SERVERS.items()))
     r.add_argument("--thinking", choices=THINKING_LEVELS, default="no", help="reasoning of the judge")
-    r.add_argument("--parallel", type=int, default=4, help="requests at the same time (default: %(default)s); "
-                   "workers decide it themselves")
+    r.add_argument("--parallel", type=int, default=4, help="requests at the same time (default: %(default)s)")
     r.add_argument("--instructions", default=str(HERE / "instructions.html"))
     args = p.parse_args()
     data = Data(args.data)
@@ -571,13 +525,10 @@ def main():
         fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit(f"a server with {data.root} is already running")
-    verifier, workers = make_verifier(args, data)
-    srv = ThreadingHTTPServer((args.host, args.port), make_handler(data, verifier, args.instructions, workers))
+    srv = ThreadingHTTPServer((args.host, args.port), make_handler(data, make_verifier(args, data), args.instructions))
     host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
     url = (args.url or f"http://{host}:{args.port}").rstrip("/")
     print(f"dashboard: {url}/dashboard/{data.tokens()['token_main']}/", flush=True)
-    if workers:
-        print(f"worker key: {data.tokens()['token_worker']}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
