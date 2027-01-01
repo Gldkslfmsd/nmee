@@ -70,8 +70,8 @@ def write_json(path, obj):
 # ---------------------------------------------------------------------------- campaigns and users
 
 class Data:
-    def __init__(self, root):
-        self.root = Path(root)
+    def __init__(self, root, shown=()):
+        self.root, self.shown = Path(root), shown
         self.campaign_dir = self.root / "campaigns"
         self.campaign_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
@@ -144,6 +144,7 @@ class Data:
                 s = d / "systems.jsonl"
                 self.items[campaign] = rule_editor.load_items(d / "confirmed.jsonl",
                                                               load_systems(s) if s.exists() else None)
+                rule_editor.show_systems(self.items[campaign], self.shown)
             return self.items[campaign]
 
     def store(self, campaign, user):
@@ -464,6 +465,24 @@ def same(a, b):
     return secrets.compare_digest(a.encode(), b.encode())
 
 
+def read_shown(path):
+    lines = (x.split("#")[0].strip() for x in Path(path).read_text(encoding="utf-8").splitlines())
+    return [x for x in lines if x]
+
+
+def print_shown(data):
+    """Which systems each campaign shows, and a warning about names that it doesn't have."""
+    for c in data.campaigns():
+        its = data.load_items(c)
+        have = {s for it in its for s in it["others"]}
+        if any("hidden" in it for it in its):
+            missing = [s for s in data.shown if s not in have]
+            print(f"{c}: {len(have)} systems shown, {len({s for it in its for s in it.get('hidden', [])})} hidden"
+                  + (f"; WARNING: no such system: {', '.join(missing)}" if missing else ""), file=sys.stderr)
+        else:
+            print(f"{c}: all {len(have)} systems shown", file=sys.stderr)
+
+
 def make_verifier(args, data):
     if args.llm == "dummy":
         return Verifier(llm_backend.BackendConfig(backend="dummy"))
@@ -509,10 +528,12 @@ def main():
     r.add_argument("--model", help="default: " + ", ".join(f"{v[4]} at {k}" for k, v in SERVERS.items()))
     r.add_argument("--thinking", choices=THINKING_LEVELS, default="no", help="reasoning of the judge")
     r.add_argument("--parallel", type=int, default=4, help="requests at the same time (default: %(default)s)")
+    r.add_argument("--shown-systems", default=str(HERE / "shown-systems.txt"), metavar="FILE",
+                   help="the systems to judge, one per line; '' = all (default: shown-systems.txt)")
     r.add_argument("--instructions", default=str(HERE / "instructions.html"))
     args = p.parse_args()
-    data = Data(args.data)
     try:
+        data = Data(args.data, read_shown(args.shown_systems) if args.cmd == "run" and args.shown_systems else ())
         if args.cmd == "add":
             if args.confirmed:
                 n = data.add_campaign(args.campaign_id, args.confirmed, args.systems, args.users)
@@ -528,6 +549,7 @@ def main():
         fcntl.flock(running, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit(f"a server with {data.root} is already running")
+    print_shown(data)
     srv = ThreadingHTTPServer((args.host, args.port), make_handler(data, make_verifier(args, data), args.instructions))
     host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
     url = (args.url or f"http://{host}:{args.port}").rstrip("/")

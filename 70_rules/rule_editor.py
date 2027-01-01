@@ -125,6 +125,16 @@ def load_items(path, systems=None):
     return items
 
 
+def show_systems(items, shown):
+    """Keep only these systems next to the reference, in this order; the names of the others go to item["hidden"].
+    An item without any of them keeps all."""
+    for it in items:
+        keep = {s: it["others"][s] for s in shown if s in it["others"]}
+        if keep:
+            it["hidden"] = [s for s in it["others"] if s not in keep]
+            it["others"] = keep
+
+
 def load_prefill(path, items):
     """Rules from a verification_rules.jsonl, one rule per line: matched by "key" (the item key,
     as written by synthesize_rules.py) if present, else by rule_id '<seg>.rN' and canary_span."""
@@ -166,7 +176,7 @@ def normalize_contrastive(raw, item):
     """[{"label", "text", "confirmed"}] with non-empty labels that are unique and differ from the system
     names; confirmed: the annotator's pass/fail for it (None = not chosen yet).
     Accepts plain strings too (older saved files)."""
-    taken = {item["ref_system"], *item["others"]}
+    taken = {item["ref_system"], *item["others"], *item.get("hidden", [])}
     out = []
     for j, c in enumerate(raw or []):
         conf = None
@@ -253,6 +263,14 @@ class Store:
         decision: KEEP (the saved one), None, or one of DECISIONS. A 'finished' that the new state
         no longer satisfies (see finish_problems) is dropped back to in progress."""
         old = self.view(item["key"])
+        # what is saved of the hidden systems stays: the judgements always, the verdicts while the rules are the same
+        hidden = item.get("hidden", [])
+        if confirmed is not KEEP:
+            was = (old or {}).get("confirmed", {})
+            confirmed = {**confirmed, **{s: was[s] for s in hidden if s in was}}
+        if results is not None and old and old.get("rules") == rules:
+            was = old.get("results", {})
+            results = {**results, **{s: was[s] for s in hidden if s in was}}
         rec = {
             "key": item["key"], "document": item["document"], "audio": item["audio"],
             "seg": item["seg"], "ref_system": item["ref_system"], "span_index": item["span_index"],
@@ -267,7 +285,7 @@ class Store:
         elif old and old.get("rules") == rules and "results" in old:
             # rules unchanged: keep the verdicts of the systems, and of the contrastive translations
             # whose text did not change (found by text, so renaming a label keeps its verdicts)
-            systems = {item["ref_system"], *item["others"]}
+            systems = {item["ref_system"], *item["others"], *hidden}
             res = {s: v for s, v in old["results"].items() if s in systems}
             by_text = {c["text"]: old["results"].get(c["label"])
                        for c in normalize_contrastive(old.get("contrastive"), item)}

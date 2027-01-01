@@ -1,0 +1,19 @@
+# The systems that the annotators judge in rules_server.py, in this order, next to the reference with the harm.
+# The others are hidden: their judgements stay in the annotations, and the rules can judge them later.
+# A campaign without any of these systems (LuxParl) shows all. Restart the server after a change.
+#
+# UNSEEN systems, to test the finished rules. Don't add them here, and don't look at them while writing the rules:
+#   Qwen3-Omni, offline and simultaneous (DOA)     Qwen, directly from the audio
+#   alignatt4llm-high                              Qwen3-ASR + Gemma 4
+# They share no component and no model family with the systems below (Canary, Parakeet, EuroLLM, Hy-MT3), so nothing
+# with Qwen or Gemma can be here. About 53 en-cs items were written before this split (2027-01-01), with
+# alignatt4llm and Qwen3.5 shown: report them separately.
+
+# simultaneous, high latency
+sst-canary-high
+asr-high+EuroLLM-9B
+
+# offline
+offline-llm-hy-mt3-30b
+offline-llm-eurollm-9b
+offline-llm-gold+hy-mt3-30b
