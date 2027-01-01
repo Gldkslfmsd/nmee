@@ -14,6 +14,7 @@ passwords. Files, in --data (default: server-data/ next to this script):
     campaigns/<campaign_id>/confirmed.jsonl, systems.jsonl   a copy made by "add", so later changes of the originals
                                                              can't move the rules to other spans
     campaigns/<campaign_id>/annotations/<user_id>.jsonl      the rules, in the format of rule_editor.py
+    campaigns/<campaign_id>/annotations/<user_id>.time.tsv   the active time per item: key, time of saving, seconds
     tokens.json                                              the secret parts of the links
     llm-cache.jsonl                                          answers of the AI judge, shared by all
 """
@@ -250,11 +251,13 @@ def dashboard_page(data, model):
         out.append(f'<section><div class="row"><h2>{E(c)}</h2><span class="mute">{len(items)} items</span>'
                    f'<a class="end" href="browse/{E(c)}">browse annotations</a></div>')
         if users:
-            out.append('<div class="scroll"><table><tr><th>User<th>Progress<th><th>Rules<th>Last<th></tr>')
+            out.append('<div class="scroll"><table><tr><th>User<th>Progress<th><th>Rules<th title="active time; a pause longer than a minute counts as one minute">Time<th>Last<th></tr>')
         for u in users:
             n, rules, last = progress(items, data.store(c, u))
+            sec = sum(data.store(c, u).seconds.values())
             link = f"../../annotate/{E(tokens[u])}/{E(c)}/" if u in tokens else None
             out.append(f'<tr><td><b>{E(u)}</b><td>{bar(n)}<td class="n">{done(n)}/{len(items)}<td class="n">{rules}'
+                       f'<td class="n">{f"{sec / 3600:.1f} h" if sec else "–"}'
                        f'<td class="n">{E(last) or "–"}<td class="n"><a href="browse/{E(c)}?user_id={E(u)}">annotations</a> · '
                        + (f'<a href="{link}">annotate</a> · ' if link else "")
                        + f'<a href="download/{E(c)}/{E(u)}.jsonl">download</a></tr>')

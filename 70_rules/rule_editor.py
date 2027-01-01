@@ -21,6 +21,8 @@ targets with the LLM, answers in the cache are reused (--no-startup-verify skips
 Edits are autosaved 1.5 s after the last keystroke (and when leaving the item or closing the tab).
 Rules and verdicts are saved to --output (JSONL, one line per span; rewritten on every save,
 and loaded again on start, so you can stop and continue).
+The active time per item goes to <output>.time.tsv: key, time of saving, seconds; one line about every half a minute,
+the time of an item is their sum. A pause longer than a minute counts as one minute; a hidden page does not count.
 
 Usage:
   python rule_editor.py data.jsonl --output rules_verified.jsonl \
@@ -210,6 +212,24 @@ class Store:
         # verdicts of the startup verification for spans that were never saved (only prefilled
         # rules): shown in the page, but not written, so that these spans stay pending
         self.transient = {}
+        # active time: a file of its own, because an item that was only read has no record
+        self.time_path, self.seconds = os.path.splitext(path)[0] + ".time.tsv", {}
+        if os.path.exists(self.time_path):
+            with open(self.time_path, encoding="utf-8") as f:
+                for line in f:
+                    key, _, sec = line.rstrip("\n").split("\t")
+                    self.seconds[key] = self.seconds.get(key, 0) + float(sec)
+
+    def add_time(self, key, sec):
+        """Add active time to an item; returns its total in seconds."""
+        sec = float(sec)
+        if not 0 < sec <= 3600:
+            raise ValueError(f"wrong active time {sec}")
+        with self.lock:
+            with open(self.time_path, "a", encoding="utf-8") as f:
+                f.write(f"{key}\t{time.strftime('%Y-%m-%dT%H:%M:%S')}\t{sec:.1f}\n")
+            self.seconds[key] = self.seconds.get(key, 0) + sec
+            return self.seconds[key]
 
     def view(self, key):
         """The record the page shows: the saved one, else the unsaved startup verification."""
@@ -499,7 +519,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 <details id="instr" open><summary>Instructions (click to show/hide)</summary><div class="instr">
 __INSTRUCTIONS__
 </div></details>
- <div class="head"><div><b id="title"></b> <span class="msg" id="pos"></span></div>
+ <div class="head"><div><b id="title"></b> <span class="msg" id="pos"></span> <span class="msg" id="time" title="your active time on this item; a pause longer than a minute counts as one minute"></span></div>
   <div class="nav"><div class="trk" id="trk"><span data-s="pending">pending</span><span data-s="progress">in progress</span><span data-s="finished">finished</span></div>
    <button onclick="go(cur-1)">← prev</button><button onclick="go(cur+1)">next →</button></div></div>
  <audio id="aud" controls preload="none"></audio>
@@ -540,6 +560,19 @@ async function autosave(){stopAutosave();if(!dirty||!item)return;if(live){timer=
   if(edits===at)dirty=false   // silent: only a failure is shown
   if(r.notice)showErr(r.notice)}
  catch(e){$('msg').textContent='autosave failed';showErr('Autosave failed: '+e.message);timer=setTimeout(autosave,10000)}}
+// active time of the current item: the time between two activities (keys, mouse, scrolling, playing audio), at most
+// IDLE_MS of it. Nothing is counted while the page is hidden. Sent every SEND_MS, and when leaving the item or the page.
+const IDLE_MS=60000,SEND_MS=30000;
+let lastAct=null,activeMs=0;   // activeMs: not sent yet
+function active(){const t=Date.now();if(lastAct!=null)activeMs+=Math.max(0,Math.min(t-lastAct,IDLE_MS));lastAct=document.hidden?null:t}
+function sendTime(leaving){if(!item||activeMs<100)return;
+ const i=cur,ms=Math.min(activeMs,3600000),body={i,seconds:ms/1000};activeMs-=ms;
+ if(leaving){if(!navigator.sendBeacon('api/time',new Blob([JSON.stringify(body)],{type:'application/json'})))activeMs+=ms;return}
+ api('api/time',body).then(r=>{if(i===cur)showTime(r.seconds)}).catch(()=>{if(i===cur)activeMs+=ms})}   // failed: try again with the next one
+function showTime(s){$('time').textContent=s?`· ${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')} min`:''}
+for(const e of ['keydown','pointerdown','pointermove','wheel','scroll','input'])document.addEventListener(e,active,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{active();if(document.hidden)sendTime(true)});
+setInterval(()=>sendTime(false),SEND_MS);
 const $=id=>document.getElementById(id), esc=s=>(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MARK={pending:'-',progress:'!',finished:'.',remove:'x',undecidable:'?'};
 function renderStatus(){const st=items[cur].status,ph=st=='pending'?'pending':st=='progress'?'progress':'finished';
@@ -586,7 +619,8 @@ function hl(text,s,e,others){ // highlight current span [s,e) and other confirme
  return out+esc(text.slice(p))}
 async function go(i){if(i<0||i>=items.length)return;
  if(dirty){live=null;await autosave();if(dirty&&!confirm('Your changes could not be saved (see the error). Leave anyway?'))return}
- live=null;cur=i;item=await api('api/item?i='+i);dirty=false;location.hash=i;
+ active();sendTime(false);activeMs=0;
+ live=null;cur=i;item=await api('api/item?i='+i);dirty=false;showTime(item.active_seconds);location.hash=i;
  {const g=GROUP[i],n=g.length,k=g.indexOf(i)+1;
   $('title').innerHTML=esc(item.seg+' · '+item.ref_system+' · ')+(n>1?`<span class="multi">span ${k} / ${n}</span>`:'span 1 / 1')}$('pos').textContent=`${i+1} / ${items.length}`;
  $('src').textContent=item.source;
@@ -698,7 +732,8 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='Enter
  if((e.ctrlKey||e.metaKey)&&e.key=='s'){e.preventDefault();save()}  // save at once (and no browser "save page" dialog)
  if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();go(cur+1)}if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();go(cur-1)}});
 // closing or reloading the tab: send the last edits without waiting for an answer
-window.addEventListener('pagehide',()=>{if(dirty&&item)navigator.sendBeacon('api/save',
+$('aud').addEventListener('timeupdate',()=>{if(!$('aud').paused)active()});
+window.addEventListener('pagehide',()=>{if(lastAct!=null)active();sendTime(true);if(dirty&&item)navigator.sendBeacon('api/save',
  new Blob([JSON.stringify({i:cur,rules:rulesNow(),contrastive:contr,confirmed:conf})],{type:'application/json'}))});
 window.addEventListener('hashchange',()=>{const i=parseInt(location.hash.slice(1));if(!isNaN(i)&&i!==cur)go(i)});
 try{if(localStorage.getItem('instrOpen')==='0')$('instr').open=false}catch(e){}
@@ -811,7 +846,7 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                     if rec:  # older files: contrastive as plain strings
                         rec["contrastive"] = normalize_contrastive(rec.get("contrastive"), it)
                     self._json({**it, "rules": store.rules(it["key"]), "backend_error": verifier.init_error, "default_thinking": verifier.thinking, "has_audio": bool(audio_path(it)),
-                                "record": store.view(it["key"])})
+                                "record": store.view(it["key"]), "active_seconds": store.seconds.get(it["key"], 0)})
                 else:
                     self._send(404, "not found", "text/plain")
             except Exception as e:
@@ -861,6 +896,8 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 it = self._item(body["i"])
+                if self.path == "/api/time":
+                    return self._json({"seconds": store.add_time(it["key"], body["seconds"])})
                 rules = [str(r).strip() for r in body.get("rules", []) if str(r).strip()]
                 contrastive = normalize_contrastive(body.get("contrastive"), it)
                 confirmed = normalize_confirmed(body["confirmed"], it) if "confirmed" in body else KEEP
