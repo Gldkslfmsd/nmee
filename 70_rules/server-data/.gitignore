@@ -1,0 +1,4 @@
+tokens.json
+llm-cache.jsonl
+.*lock
+*.tmp

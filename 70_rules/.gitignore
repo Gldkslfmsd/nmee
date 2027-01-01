@@ -1,0 +1,7 @@
+# API keys
+*key.txt
+
+__pycache__/
+*.llm-cache.jsonl
+.history-machacek
+.qsubmit-*

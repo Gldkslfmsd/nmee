@@ -1,0 +1,4 @@
+worker_key.txt
+logs/
+__pycache__/
+.qsubmit-*
