@@ -117,7 +117,7 @@
 <h3>Step by step</h3>
 
 <ol>
-  <li>Listen to the audio, read the source and find the <mark>highlighted</mark> harmful span in the first translation(s).</li>
+  <li>Read the source and find the <mark>highlighted</mark> harmful span in the first translation(s). In uncertainty, listen to the audio and give priority to the audio over the gold source transcript.</li>
   <li>There are other multiple translations. Mark <b>Your judgement</b> for their spans corresponding to the highlighted one: ✓ harmless, ✗ harmful.</li>
   <li>If all provided translations are ✗ harmful, write at least one <b>contrastive translation</b> that is ✓ harmless.</li>
   <li>Write one or more verification rules for the highlighted harm. The rules must work on every translation, not only on the provided ones.</li>
@@ -223,11 +223,11 @@
   <li>
     <b>Table</b>, from left to right:
     <ul>
-      <li><b>translation</b>: the first row is the translation with the <mark>highlighted</mark> harmful span that is confirmed by human experts. Other confirmed spans
-        of the same segment are <mark class="o">underlined with dashes</mark>.</li>
+      <li><b>translation</b>: the first row is the translation with the <mark>highlighted</mark> harmful span that is confirmed by human experts. 
+        The segment might contain other harmful spans, these are <mark class="o">underlined with dashes</mark> and you can access them in the left panel.</li>
       <li><b>Your judgement</b>: the translation with the confirmed harm is always ✗. For every other translation, click ✓ = harmless or ✗ harmful; click again to clear.</li>
       <li><b>AI with rules</b>: one column per rule (R1, R2, …) and <i>overall</i> combination of rules. With only one rule, R1 is the overall
-        verdict and there is no <i>overall</i> column.</li>
+        verdict and there is no <i>overall</i> column. Red background cell indicates disagreement with your judgement.</li>
     <li>
      <b>Verdicts:</b> ✓ pass = harmless, ✗ fail = harmful, ? the AI judge did not answer, · not verified yet.
    </li>
