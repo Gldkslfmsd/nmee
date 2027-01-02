@@ -36,7 +36,7 @@ Usage:
   --backend dummy                    no model: the reference target fails, the others pass
   --cache FILE / --no-cache          LLM answers are cached on disk (default <output>.llm-cache.jsonl),
                                      so Verify only asks the LLM about new or changed (target, rule)
-                                     pairs; the page has a checkbox to ask again anyway
+                                     pairs
   --audio-root DIR                   where the relative 'audio' paths start (default: the current
                                      directory, then the directory of the data file)
 The LLM verifier (prompt, answer parsing, cache) is in llm_verifier.py, which also runs the rules
@@ -56,8 +56,7 @@ from urllib.parse import parse_qs, urlparse
 
 import llm_backend
 from llm_verifier import (ProgressLog, Verifier, VerifyError, add_thinking_argument, load_systems,
-                          parse_verdict, read_prompt, seg_key, summarize_reasons, DEFAULT,
-                          THINKING_LEVELS,
+                          parse_verdict, read_prompt, seg_key, summarize_reasons,
                           target_texts)
 
 # ---------------------------------------------------------------------------- data
@@ -162,14 +161,12 @@ def load_prefill(path, items):
 
 # ---------------------------------------------------------------------------- verifier
 
-def verify_item(verifier, item, rules, contrastive=(), use_cache=True, thinking=DEFAULT, on_verdict=None):
+def verify_item(verifier, item, rules, contrastive=(), on_verdict=None):
     """({target: [verdict per rule]}, [error messages], stats) for the reference, the other systems
-    and the contrastive translations (under their labels, empty ones too) of an editor item.
-    thinking: the level for these requests (DEFAULT: --enable-thinking)."""
+    and the contrastive translations (under their labels, empty ones too) of an editor item."""
     targets = {item["ref_system"]: item["ref_text"], **item["others"],
                **{c["label"]: c["text"] for c in contrastive}}
-    return verifier.verify(item["source"], targets, rules, use_cache, dummy_fail={item["ref_system"]},
-                           thinking=thinking, on_verdict=on_verdict)
+    return verifier.verify(item["source"], targets, rules, dummy_fail={item["ref_system"]}, on_verdict=on_verdict)
 
 
 def normalize_contrastive(raw, item):
@@ -546,9 +543,7 @@ __INSTRUCTIONS__
  <h2>Verification rules <span class="legend">— one rule per line (R1, R2, …); autosaved; Ctrl+Enter = verify</span></h2>
  <textarea id="rules" spellcheck="false"></textarea>
  <div class="bar"><button class="p" id="vbtn" onclick="verify()">Verify</button>
-  <span class="msg" id="msg"></span>
-  <label class="msg" style="margin-left:auto" id="thinklab"><input type="checkbox" id="think"> reasoning</label>
-  <label class="msg" title="ask the AI judge again for every pair, and refresh the cache"><input type="checkbox" id="nocache"> ignore cache</label></div>
+  <span class="msg" id="msg"></span></div>
  <div class="bar"><span class="msg">mark as:</span>
   <button class="dec" data-d="remove" onclick="decide('remove')">remove</button>
   <button class="dec" data-d="undecidable" onclick="decide('undecidable')">undecidable</button>
@@ -611,12 +606,6 @@ async function api(p,body){let r;
  catch(e){throw new Error('The editor server is not reachable ('+e.message+'). Is rule_editor.py still running?')}
  const t=await r.text();let j=null;try{j=JSON.parse(t)}catch(e){}
  if(!r.ok){const e=new Error(j&&j.error?j.error:`HTTP ${r.status}: ${t}`);e.data=j;throw e}return j}
-// "reasoning" tickbox: shows the --enable-thinking default until clicked; then ticked = low, unticked = no
-let thinkTouched=false,thinkDefault=null;
-function initThinking(d){if(thinkTouched)return;thinkDefault=d;$('think').checked=d!=='no';
- $('thinklab').title='ticked: reasoning low; unticked: no reasoning. Until you click it, the command-line setting is used: '
-  +(d?'--enable-thinking '+d:'the model\'s default (no --enable-thinking)')}
-function thinkingNow(){return thinkTouched?($('think').checked?'low':'no'):null}
 function showErr(m,note){const b=$('err');b.textContent=m||'';b.hidden=!m;b.classList.toggle('note',!!note)}
 // spans of the same segment: GROUP[i] = [indices of all items of that segment], in order
 let GROUP=[];
@@ -644,7 +633,7 @@ async function go(i){if(i<0||i>=items.length)return;
  $('src').textContent=item.source;
  const a=$('aud');a.pause();if(item.has_audio){a.src='api/audio?i='+i;a.style.display=''}else{a.removeAttribute('src');a.style.display='none'}
  contr=((item.record&&item.record.contrastive)||[]).map(c=>({...c}));conf={...((item.record&&item.record.confirmed)||{})};
- $('rules').value=(item.rules||[]).join('\n');$('msg').textContent='';showErr(item.backend_error);initThinking(item.default_thinking);renderStatus();renderRes(item.record);renderList();
+ $('rules').value=(item.rules||[]).join('\n');$('msg').textContent='';showErr(item.backend_error);renderStatus();renderRes(item.record);renderList();
  document.querySelector('.it.cur')?.scrollIntoView({block:'nearest'})}
 function savedFor(rec,s,c){ // saved verdicts of system s, or of contrastive c (matched by its text), if still valid
  if(!rec||!rec.results||JSON.stringify(rec.rules)!==JSON.stringify(rulesNow()))return null;
@@ -732,7 +721,7 @@ async function verify(){const rules=rulesNow();if(!rules.length){$('msg').textCo
  tg.forEach(t=>part.results[t]=Array(rules.length).fill(null));
  let got=0;$('msg').textContent=`verifying ${rules.length} rule(s) × ${tg.length} translations… 0 / ${total}`;renderRes(part);
  stopAutosave();live=part;const s=++seq,at=edits;
- try{const r=await verifyStream({i:cur,rules,contrastive:contr,no_cache:$('nocache').checked,thinking:thinkingNow(),confirmed:conf},o=>{
+ try{const r=await verifyStream({i:cur,rules,contrastive:contr,confirmed:conf},o=>{
    if(i!==cur||!part.results[o.target])return;
    if(!part.results[o.target][o.rule])got++;part.results[o.target][o.rule]=o.verdict;
    $('msg').textContent=`verifying ${rules.length} rule(s) × ${tg.length} translations… ${got} / ${total}`;renderSoon()});
@@ -745,7 +734,6 @@ async function verify(){const rules=rulesNow();if(!rules.length){$('msg').textCo
   showErr([...(r.errors||[]),r.notice].filter(Boolean).join('\n\n'))}catch(e){if(live===part)live=null;$('msg').textContent='verification failed';showErr(e.message);if(i===cur&&item)renderRes(shown())}
  $('vbtn').disabled=false}
 $('rules').addEventListener('input',()=>{touch();if(item)renderRes(shown())});$('flt').addEventListener('input',renderList);
-$('think').addEventListener('change',()=>{thinkTouched=true});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='Enter'){e.preventDefault();verify()}
  if((e.ctrlKey||e.metaKey)&&e.key=='s'){e.preventDefault();save()}  // save at once (and no browser "save page" dialog)
  if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();go(cur+1)}if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();go(cur-1)}});
@@ -863,14 +851,14 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                     rec = store.view(it["key"])
                     if rec:  # older files: contrastive as plain strings
                         rec["contrastive"] = normalize_contrastive(rec.get("contrastive"), it)
-                    self._json({**it, "rules": store.rules(it["key"]), "backend_error": verifier.init_error, "default_thinking": verifier.thinking, "has_audio": bool(audio_path(it)),
+                    self._json({**it, "rules": store.rules(it["key"]), "backend_error": verifier.init_error, "has_audio": bool(audio_path(it)),
                                 "record": store.view(it["key"]), "active_seconds": store.seconds.get(it["key"], 0)})
                 else:
                     self._send(404, "not found", "text/plain")
             except Exception as e:
                 self._send(400, str(e), "text/plain")
 
-        def _verify_stream(self, it, rules, contrastive, confirmed, old, body):
+        def _verify_stream(self, it, rules, contrastive, confirmed, old):
             """Verify, sending one JSON line per verdict as soon as it is known (NDJSON), then a
             "done" line with the saved record (or an "error" line)."""
             self.send_response(200)
@@ -885,16 +873,13 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
 
             try:
                 t0, before = time.time(), store.records.get(it["key"])
-                thinking = body.get("thinking") or DEFAULT
-                if thinking is not DEFAULT and thinking not in THINKING_LEVELS:
-                    raise ValueError(f"unknown thinking level {thinking!r}")
                 try:
                     results, errors, stats = verify_item(
-                        verifier, it, rules, contrastive, use_cache=not body.get("no_cache"), thinking=thinking,
+                        verifier, it, rules, contrastive,
                         on_verdict=lambda s, k, v: emit({"type": "verdict", "target": s, "rule": k, "verdict": v}))
                 except VerifyError as e:
                     return emit({"type": "error", "error": str(e)})
-                rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(thinking), confirmed)
+                rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(), confirmed)
                 print(f"{it['key']}: {len(rules)} rule(s) verified in {time.time() - t0:.1f}s "
                       f"({stats['cached']} cached, {stats['asked']} asked)", file=sys.stderr)
                 emit({"type": "done", "record": rec, "status": status(rec), "errors": errors,
@@ -932,20 +917,14 @@ def make_handler(items, store, verifier, audio_roots, instructions=None):
                         return self._json({"error": "Cannot mark as finished:\n- " + "\n- ".join(probs),
                                            "record": rec, "status": status(rec)}, 409)
                 elif self.path == "/api/verify_stream":
-                    return self._verify_stream(it, rules, contrastive, confirmed, old, body)
+                    return self._verify_stream(it, rules, contrastive, confirmed, old)
                 elif self.path == "/api/verify":
                     t0, before = time.time(), store.records.get(it["key"])
-                    # the "reasoning" tickbox: low or no; absent/null = the --enable-thinking default
-                    thinking = body.get("thinking") or DEFAULT
-                    if thinking is not DEFAULT and thinking not in THINKING_LEVELS:
-                        raise ValueError(f"unknown thinking level {thinking!r}")
                     try:
-                        results, errors, stats = verify_item(verifier, it, rules, contrastive,
-                                                             use_cache=not body.get("no_cache"),
-                                                             thinking=thinking)
+                        results, errors, stats = verify_item(verifier, it, rules, contrastive)
                     except VerifyError as e:
                         return self._json({"error": str(e)}, 502)
-                    rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(thinking), confirmed)
+                    rec = put_verified(store, it, before, rules, contrastive, results, verifier.label(), confirmed)
                     print(f"{it['key']}: {len(rules)} rule(s) verified in {time.time() - t0:.1f}s "
                           f"({stats['cached']} cached, {stats['asked']} asked)", file=sys.stderr)
                     return self._json({"record": rec, "status": status(rec), "errors": errors, "stats": stats,
