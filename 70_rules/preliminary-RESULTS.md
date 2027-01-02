@@ -1,8 +1,10 @@
-# Verification rules: results
+# Verification rules: preliminary results from 1/1/2027
 
-## How long writing the rules took
+## Time for writing the rules
 
-An estimate, en→cs earnings, annotator dm, 2027-01-01. The editor did not measure time yet; since then, it saves the
+An estimate, en→cs earnings, annotator dm, 2027-01-01, 16 systems. 
+
+The editor did not measure time yet; since then, it saves the
 active time per item to `annotations/<user>.time.tsv` (key, time of saving, seconds).
 
 | | Time of day | Items | Hours | Minutes per item |
@@ -23,7 +25,11 @@ active time per item to `annotations/<user>.time.tsv` (key, time of saving, seco
 Demo rules from October and November 2026 (`o.jsonl`, `o2.jsonl`, `o3.jsonl`, `lb/`), not used as data:
 3.4–5.1 hours by the same method, including trying out the editor and the models.
 
-## Which ai.ufal model is the best AI judge
+## Which model as a verifier?
+
+We decide to use Gemma4 on e-infra as the LLM verifier. It's good, we don't need to replace it.
+
+But anyway, we can test what ai.ufal models could be used as alternatives. (TODO: other e-infra alternatives.)
 
 Test of 2027-01-01 on the rules and judgements of dm, en→cs earnings (campaign `en-cs-earnings`): the 19 items finished
 among the first 27, with 295 different translations (118 fail, 177 pass). 385 checks for each model, no errors.
@@ -59,3 +65,11 @@ among the first 27, with 295 different translations (118 fail, 177 pass). 385 ch
   - Since then, dm has finished also #4 and #5 (campaign `dm+claude-2`); they aren't in this test.
 
 Files: `judge-test/` (how to run it: `README.txt`), all wrong verdicts: `judge-test/out/wrong.tsv` (not in git).
+
+## Brief conclusion:
+
+(the text above mostly by Claude, this is by dm:)
+
+- we know that time for writing a rule is about 2-4 minutes per rule
+- we know that Gemma4 is the vest verifier -- fast and accurate
+- we know that Inkling-2-Small could be an alternative for offline mode (not for interactive writing), it's slow but agrees a lot. So, we should report a second LLM verifier in the paper. At least in Apendix.
