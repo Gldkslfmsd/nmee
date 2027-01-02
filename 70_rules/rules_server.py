@@ -527,7 +527,7 @@ def main():
                    help="server of the AI judge; dummy = no LLM (default: %(default)s)")
     r.add_argument("--model", help="default: " + ", ".join(f"{v[4]} at {k}" for k, v in SERVERS.items()))
     r.add_argument("--thinking", choices=THINKING_LEVELS, default="no", help="reasoning of the judge")
-    r.add_argument("--parallel", type=int, default=4, help="requests at the same time (default: %(default)s)")
+    r.add_argument("--parallel", type=int, default=3, help="requests at the same time (default: %(default)s)")
     r.add_argument("--shown-systems", default=str(HERE / "shown-systems.txt"), metavar="FILE",
                    help="the systems to judge, one per line; '' = all (default: shown-systems.txt)")
     r.add_argument("--instructions", default=str(HERE / "instructions.html"))
