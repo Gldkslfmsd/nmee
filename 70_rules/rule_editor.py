@@ -22,7 +22,7 @@ Edits are autosaved 1.5 s after the last keystroke (and when leaving the item or
 Rules and verdicts are saved to --output (JSONL, one line per span; rewritten on every save,
 and loaded again on start, so you can stop and continue).
 The active time per item goes to <output>.time.tsv: key, time of saving, seconds; one line about every half a minute,
-the time of an item is their sum. A pause longer than a minute counts as one minute; a hidden page does not count.
+the time of an item is their sum. The same logic as in Pearmut: the time between two actions, at most 61 s of it.
 
 Usage:
   python rule_editor.py data.jsonl --output rules_verified.jsonl \
@@ -534,7 +534,7 @@ th{font-size:12px;color:var(--mute);font-weight:600}
 <details id="instr" open><summary>Instructions (click to show/hide)</summary><div class="instr">
 __INSTRUCTIONS__
 </div></details>
- <div class="head"><div><b id="title"></b> <span class="msg" id="pos"></span> <span class="msg" id="time" title="your active time on this item; a pause longer than a minute counts as one minute"></span></div>
+ <div class="head"><div><b id="title"></b> <span class="msg" id="pos"></span> <span class="msg" id="time" title="Active time; idle at most 1 minute (click, mouse movement, ...)"></span></div>
   <div class="nav"><div class="trk" id="trk"><span data-s="pending">pending</span><span data-s="progress">in progress</span><span data-s="finished">finished</span></div>
    <button onclick="go(cur-1)">← prev</button><button onclick="go(cur+1)">next →</button></div></div>
  <audio id="aud" controls preload="none"></audio>
@@ -563,7 +563,7 @@ let edits=0,timer=null,seq=0,applied=0;
 let live=null;
 const shown=()=>live||item.record;
 const AUTOSAVE_MS=1500;
-function touch(){dirty=true;edits++;clearTimeout(timer);timer=setTimeout(autosave,AUTOSAVE_MS)}
+function touch(){action();dirty=true;edits++;clearTimeout(timer);timer=setTimeout(autosave,AUTOSAVE_MS)}
 function stopAutosave(){clearTimeout(timer);timer=null}
 async function autosave(){stopAutosave();if(!dirty||!item)return;if(live){timer=setTimeout(autosave,AUTOSAVE_MS);return}
  const at=edits,s=++seq,i=cur;
@@ -573,18 +573,20 @@ async function autosave(){stopAutosave();if(!dirty||!item)return;if(live){timer=
   if(edits===at)dirty=false   // silent: only a failure is shown
   if(r.notice)showErr(r.notice)}
  catch(e){$('msg').textContent='autosave failed';showErr('Autosave failed: '+e.message);timer=setTimeout(autosave,10000)}}
-// active time of the current item: the time between two activities (keys, mouse, scrolling, playing audio), at most
-// IDLE_MS of it. Nothing is counted while the page is hidden. Sent every SEND_MS, and when leaving the item or the page.
-const IDLE_MS=60000,SEND_MS=30000;
+// Active time of the current item, the same logic as in Pearmut: the sum of the times between two actions, at most
+// IDLE_MS each. Actions: load and leave the item, edit, verify, decide, play/pause/seek the audio, and a mouse movement
+// (at most once per MOUSE_MS). Sent every SEND_MS, and when leaving the item or the page.
+const IDLE_MS=61000,MOUSE_MS=60000,SEND_MS=30000;
 let lastAct=null,activeMs=0;   // activeMs: not sent yet
-function active(){const t=Date.now();if(lastAct!=null)activeMs+=Math.max(0,Math.min(t-lastAct,IDLE_MS));lastAct=document.hidden?null:t}
+function action(){const t=Date.now();if(lastAct!=null)activeMs+=Math.max(0,Math.min(t-lastAct,IDLE_MS));lastAct=t}
 function sendTime(leaving){if(!item||activeMs<100)return;
  const i=cur,ms=Math.min(activeMs,3600000),body={i,seconds:ms/1000};activeMs-=ms;
  if(leaving){if(!navigator.sendBeacon('api/time',new Blob([JSON.stringify(body)],{type:'application/json'})))activeMs+=ms;return}
  api('api/time',body).then(r=>{if(i===cur)showTime(r.seconds)}).catch(()=>{if(i===cur)activeMs+=ms})}   // failed: try again with the next one
-function showTime(s){$('time').textContent=s?`· ${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')} min`:''}
-for(const e of ['keydown','pointerdown','pointermove','wheel','scroll','input'])document.addEventListener(e,active,{capture:true,passive:true});
-document.addEventListener('visibilitychange',()=>{active();if(document.hidden)sendTime(true)});
+function showTime(s){const m=Math.round(s/60);$('time').textContent='· '+(m<60?'':Math.floor(m/60)+'h ')+m%60+'min'}
+function trackMouse(){document.addEventListener('mousemove',()=>{action();setTimeout(trackMouse,MOUSE_MS)},{once:true})}
+setTimeout(trackMouse,MOUSE_MS);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sendTime(true)});
 setInterval(()=>sendTime(false),SEND_MS);
 const $=id=>document.getElementById(id), esc=s=>(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MARK={pending:'-',progress:'!',finished:'.',remove:'x',undecidable:'?'};
@@ -594,7 +596,7 @@ function renderStatus(){const st=items[cur].status,ph=st=='pending'?'pending':st
  document.querySelectorAll('button.dec').forEach(b=>b.classList.toggle('on',b.dataset.d==st))}
 function applyResp(r,s){if(s!=null){if(s<applied)return;applied=s}contr=r.record.contrastive.map(c=>({...c}));conf={...(r.record.confirmed||{})};items[cur].status=r.status;item.record=r.record;
  renderRes(shown());renderList();renderStatus()}
-async function decide(d){const st=items[cur].status,nd=st==d?null:d;showErr('');stopAutosave();const s=++seq;
+async function decide(d){action();const st=items[cur].status,nd=st==d?null:d;showErr('');stopAutosave();const s=++seq;
  try{const r=await api('api/decide',{i:cur,rules:rulesNow(),contrastive:contr,decision:nd,confirmed:conf});dirty=false;applyResp(r,s);
   $('msg').textContent=nd?'marked as '+nd:'unticked: in progress';
   const notes=[r.warning,nd=='finished'&&GROUP[cur].length>1?"There are multiple spans in this segment. Check that the finished rules don't check the same span. If they do, remove one of them.":null].filter(Boolean);
@@ -626,8 +628,8 @@ function hl(text,s,e,others){ // highlight current span [s,e) and other confirme
  return out+esc(text.slice(p))}
 async function go(i){if(i<0||i>=items.length)return;
  if(dirty){live=null;await autosave();if(dirty&&!confirm('Your changes could not be saved (see the error). Leave anyway?'))return}
- active();sendTime(false);activeMs=0;
- live=null;cur=i;item=await api('api/item?i='+i);dirty=false;showTime(item.active_seconds);location.hash=i;
+ if(item)action();sendTime(false);activeMs=0;
+ live=null;cur=i;item=await api('api/item?i='+i);lastAct=Date.now();dirty=false;showTime(item.active_seconds);location.hash=i;
  {const g=GROUP[i],n=g.length,k=g.indexOf(i)+1;
   $('title').innerHTML=esc(item.seg+' · '+item.ref_system+' · ')+(n>1?`<span class="multi">span ${k} / ${n}</span>`:'span 1 / 1')}$('pos').textContent=`${i+1} / ${items.length}`;
  $('src').textContent=item.source;
@@ -714,6 +716,7 @@ async function verifyStream(body,onVerdict){
    if(o.type==='verdict')onVerdict(o);else if(o.type==='error')throw new Error(o.error);else if(o.type==='done')return o}}
  throw new Error('The connection to the editor server was lost during the verification.')}
 async function verify(){const rules=rulesNow();if(!rules.length){$('msg').textContent='write at least one rule';return}
+ action();
  $('vbtn').disabled=true;showErr('');const t0=Date.now(),i=cur;
  const tg=[item.ref_system,...Object.keys(item.others),...contr.map(c=>c.label)],total=tg.length*rules.length;
  // the verdicts so far, shaped like a saved record, so that the table can show them
@@ -738,8 +741,8 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='Enter
  if((e.ctrlKey||e.metaKey)&&e.key=='s'){e.preventDefault();save()}  // save at once (and no browser "save page" dialog)
  if(e.altKey&&e.key=='ArrowDown'){e.preventDefault();go(cur+1)}if(e.altKey&&e.key=='ArrowUp'){e.preventDefault();go(cur-1)}});
 // closing or reloading the tab: send the last edits without waiting for an answer
-$('aud').addEventListener('timeupdate',()=>{if(!$('aud').paused)active()});
-window.addEventListener('pagehide',()=>{if(lastAct!=null)active();sendTime(true);if(dirty&&item)navigator.sendBeacon('api/save',
+for(const e of ['play','pause','seeked'])$('aud').addEventListener(e,action);
+window.addEventListener('pagehide',()=>{if(item)action();sendTime(true);if(dirty&&item)navigator.sendBeacon('api/save',
  new Blob([JSON.stringify({i:cur,rules:rulesNow(),contrastive:contr,confirmed:conf})],{type:'application/json'}))});
 window.addEventListener('hashchange',()=>{const i=parseInt(location.hash.slice(1));if(!isNaN(i)&&i!==cur)go(i)});
 try{if(localStorage.getItem('instrOpen')==='0')$('instr').open=false}catch(e){}

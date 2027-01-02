@@ -216,6 +216,12 @@ def progress(items, store):
     return n, rules, last.replace("T", " ")[:16]
 
 
+def duration(sec):
+    """Rounded to minutes: 5min, 1h 5min"""
+    m = int(sec / 60 + 0.5)
+    return f"{m // 60}h {m % 60}min" if m >= 60 else f"{m}min"
+
+
 def bar(n):
     total = sum(n.values()) or 1
     title = ", ".join(f"{n[s]} {label}" for s, label in STATES)
@@ -252,13 +258,13 @@ def dashboard_page(data, model):
         out.append(f'<section><div class="row"><h2>{E(c)}</h2><span class="mute">{len(items)} items</span>'
                    f'<a class="end" href="browse/{E(c)}">browse annotations</a></div>')
         if users:
-            out.append('<div class="scroll"><table><tr><th>User<th>Progress<th><th>Rules<th title="active time; a pause longer than a minute counts as one minute">Time<th>Last<th></tr>')
+            out.append('<div class="scroll"><table><tr><th>User<th>Progress<th><th>Rules<th title="Active time; idle at most 1 minute (click, mouse movement, ...)">Active time<th>Last<th></tr>')
         for u in users:
             n, rules, last = progress(items, data.store(c, u))
             sec = sum(data.store(c, u).seconds.values())
             link = f"../../annotate/{E(tokens[u])}/{E(c)}/" if u in tokens else None
             out.append(f'<tr><td><b>{E(u)}</b><td>{bar(n)}<td class="n">{done(n)}/{len(items)}<td class="n">{rules}'
-                       f'<td class="n">{f"{sec / 3600:.1f} h" if sec else "–"}'
+                       f'<td class="n">{duration(sec)}'
                        f'<td class="n">{E(last) or "–"}<td class="n"><a href="browse/{E(c)}?user_id={E(u)}">annotations</a> · '
                        + (f'<a href="{link}">annotate</a> · ' if link else "")
                        + f'<a href="download/{E(c)}/{E(u)}.jsonl">download</a></tr>')
